@@ -1,5 +1,6 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
-import { BookOpen, GraduationCap, Megaphone, Trophy, Upload, UserCheck, Users } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { BookOpen, ChevronRight, GraduationCap, Megaphone, Trophy, Upload, UserCheck, UserPlus, Users } from 'lucide-react';
 import AppShell from '../components/AppShell';
 import { Skeleton } from '../components/ui';
 import { fetchGroupsForTeacher } from '../lib/examApi';
@@ -139,15 +140,36 @@ export default function AdminDashboard() {
     reader.readAsDataURL(file);
   };
 
+  const pendingTeachers = teachers.filter((t) => (t.isAccessEnabled ?? t.IsAccessEnabled) === false);
+  const shortcuts = [
+    {
+      to: '/admin/teachers',
+      icon: GraduationCap,
+      label: 'Müəllimlər',
+      hint: `${activeTeachers.length} aktiv`,
+    },
+    {
+      to: '/admin/users',
+      icon: Users,
+      label: 'İstifadəçilər',
+      hint: `${students.length} şagird · ${teachers.length} müəllim`,
+    },
+    {
+      to: '/admin/new-teachers',
+      icon: UserPlus,
+      label: 'Yeni müəllimlər',
+      hint: pendingTeachers.length ? `${pendingTeachers.length} gözləyir` : 'Qeydiyyat və siyahı',
+    },
+  ];
   const stats = [
-    { icon: BookOpen, label: 'İmtahanlar', value: exams.length },
-    { icon: GraduationCap, label: 'Müəllimlər', value: activeTeachers.length },
-    { icon: UserCheck, label: 'Aktiv tələbələr', value: activeStudents.length },
-    { icon: Users, label: 'Bütün tələbələr', value: students.length },
+    { icon: BookOpen, label: 'İmtahanlar', value: exams.length, to: '/teacher' },
+    { icon: GraduationCap, label: 'Müəllimlər', value: activeTeachers.length, to: '/admin/teachers' },
+    { icon: UserCheck, label: 'Aktiv tələbələr', value: activeStudents.length, to: '/admin/users' },
+    { icon: Users, label: 'Bütün tələbələr', value: students.length, to: '/admin/users' },
   ];
 
   return (
-    <AppShell title="Ev">
+    <AppShell title="Müdür">
       {loading ? (
         <div className="grid gap-3 grid-cols-2">
           <Skeleton className="h-28 bg-[#171a22]" />
@@ -157,21 +179,49 @@ export default function AdminDashboard() {
         </div>
       ) : (
         <div className="space-y-4 pb-24">
-          <div className="flex flex-wrap gap-2">
-            <span className="rounded-full bg-[#7c6aff] px-3 py-1 text-xs font-extrabold">Admin</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-[#7c6aff] px-3 py-1 text-xs font-extrabold">Müdür</span>
+            <span className="rounded-full bg-white/[0.06] px-3 py-1 text-xs font-extrabold text-white/50">Direktor kabineti</span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {shortcuts.map((row) => {
+              const Icon = row.icon;
+              return (
+                <Link
+                  key={row.to}
+                  to={row.to}
+                  className="flex items-center gap-3 rounded-[26px] bg-[#171a22] p-4 ring-1 ring-white/[0.06] transition hover:ring-white/15"
+                >
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#7c6aff]/15 text-[#9d93ff]">
+                    <Icon size={18} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-extrabold">{row.label}</p>
+                    <p className="truncate text-sm font-semibold text-white/40">{row.hint}</p>
+                  </div>
+                  <ChevronRight size={18} className="shrink-0 text-white/30" />
+                </Link>
+              );
+            })}
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             {stats.map((row) => {
               const Icon = row.icon;
+              const Card = row.to ? Link : 'section';
               return (
-                <section key={row.label} className="rounded-[26px] bg-[#171a22] p-4 ring-1 ring-white/[0.06]">
+                <Card
+                  key={row.label}
+                  to={row.to}
+                  className="rounded-[26px] bg-[#171a22] p-4 ring-1 ring-white/[0.06] transition hover:ring-white/12"
+                >
                   <span className="grid h-10 w-10 place-items-center rounded-2xl bg-[#7c6aff]/15 text-[#9d93ff]">
                     <Icon size={18} />
                   </span>
                   <p className="mt-4 text-sm font-semibold text-white/45">{row.label}</p>
                   <p className="mt-1 text-3xl font-black">{row.value}</p>
-                </section>
+                </Card>
               );
             })}
           </div>
@@ -237,27 +287,40 @@ export default function AdminDashboard() {
             <div className="flex items-end justify-between gap-3">
               <div>
                 <h3 className="text-lg font-black">Müəllimlər və qruplar</h3>
-                <p className="mt-0.5 text-sm font-semibold text-white/40">Baza üzrə</p>
+                <p className="mt-0.5 text-sm font-semibold text-white/40">Sətirə basanda müəllim kabineti açılır</p>
               </div>
+              <Link to="/admin/teachers" className="shrink-0 text-sm font-extrabold text-[#9d93ff]">
+                Hamısı
+              </Link>
             </div>
             <ul className="mt-3 space-y-2">
-              {activeTeachers.map((teacher) => {
+              {activeTeachers.length ? activeTeachers.map((teacher) => {
                 const id = teacher.id ?? teacher.Id;
                 const name = teacher.fullName || teacher.FullName || teacher.email;
                 const groups = teacherGroups[id] || [];
                 return (
-                  <li key={id} className="flex items-center gap-3 rounded-[22px] bg-[#12141a] px-3 py-3">
-                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#7c6aff] text-sm font-black">
-                      {initials(name)}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-extrabold">{name}</p>
-                      <p className="text-sm font-semibold text-white/40">{groups.map((g) => g.name || g.number).join(', ') || 'Qrup yoxdur'}</p>
-                    </div>
-                    <span className="text-sm font-extrabold text-white/45">{groups.length} qrup</span>
+                  <li key={id}>
+                    <Link
+                      to={`/admin/teachers?id=${encodeURIComponent(id)}`}
+                      className="flex items-center gap-3 rounded-[22px] bg-[#12141a] px-3 py-3 ring-1 ring-transparent transition hover:ring-white/10"
+                    >
+                      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#7c6aff] text-sm font-black">
+                        {initials(name)}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-extrabold">{name}</p>
+                        <p className="text-sm font-semibold text-white/40">{groups.map((g) => g.name || g.number).join(', ') || 'Qrup yoxdur'}</p>
+                      </div>
+                      <span className="text-sm font-extrabold text-white/45">{groups.length} qrup</span>
+                      <ChevronRight size={16} className="shrink-0 text-white/30" />
+                    </Link>
                   </li>
                 );
-              })}
+              }) : (
+                <li className="rounded-[22px] bg-[#12141a] px-3 py-4 text-sm font-semibold text-white/40">
+                  Aktiv müəllim yoxdur.
+                </li>
+              )}
             </ul>
           </section>
 

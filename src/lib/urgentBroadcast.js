@@ -50,7 +50,7 @@ export function sendUrgentBroadcast(text, admin) {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     text: body,
     at: new Date().toISOString(),
-    fromName: admin?.fullName || 'Admin',
+    fromName: admin?.fullName || 'Müdür',
     fromId: admin?.id ?? null,
   };
   writeList([row, ...readList()]);

@@ -1,4 +1,4 @@
-import { useContext, useEffect } from 'react';
+import { useContext, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import Header from '../components/home/Header';
@@ -30,8 +30,27 @@ export default function Home() {
     navigate('/teacher');
   };
 
+  const practiceStarted = useRef(false);
+  useEffect(() => {
+    const role = new URLSearchParams(location.search).get('practice');
+    if (role !== 'Admin' && role !== 'Teacher' && role !== 'Student') return;
+    if (practiceStarted.current) return;
+    practiceStarted.current = true;
+    const dest = role === 'Admin' ? '/admin' : role === 'Teacher' ? '/teacher' : '/student';
+    queueMicrotask(() => {
+      enterPractice(role);
+      navigate(dest, { replace: true });
+    });
+  }, [location.search, enterPractice, navigate]);
+
   const real = user && !user.practice;
-  const continueTo = user?.role === 'Teacher' ? '/teacher' : user?.role === 'Student' ? '/student' : null;
+  const continueTo = user?.role === 'Teacher'
+    ? '/teacher'
+    : user?.role === 'Student'
+      ? '/student'
+      : user?.role === 'Admin'
+        ? '/admin'
+        : null;
 
   return (
     <div className="home-page">

@@ -3,7 +3,7 @@ import AccessUsersPanel from '../components/AccessUsersPanel';
 export default function AdminUsers() {
   return (
     <AccessUsersPanel
-      title="Hesablar"
+      title="İstifadəçilər"
       toggleAccessRoles={['Teacher']}
       descriptions={{
         Teacher: 'Qeydiyyat avtomatik açılır. İstəmədiyiniz müəllimi kənarlaşdıra və ya hesabı silə bilərsiniz.',

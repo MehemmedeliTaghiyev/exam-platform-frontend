@@ -197,8 +197,7 @@ export default function AppSplash({ children }) {
   useEffect(() => {
     if (!gone || bootRedirected.current) return;
     bootRedirected.current = true;
-    const real = Boolean(user && !user.practice);
-    if (real) return;
+    if (user) return;
     const path = location.pathname;
     const practicePage = path.startsWith('/student') || path.startsWith('/teacher') || path.startsWith('/admin');
     if (practicePage) navigate('/', { replace: true });

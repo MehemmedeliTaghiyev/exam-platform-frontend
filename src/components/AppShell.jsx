@@ -3,12 +3,12 @@ import { useContext, useEffect, useState } from 'react';
 import {
   Archive,
   BookOpen,
+  GraduationCap,
   Home,
   TrendingDown,
   Users,
   LogOut,
   KeyRound,
-  Mail,
   Sparkles,
   UserPlus,
   MapPin,
@@ -59,9 +59,10 @@ const navByRole = {
     { to: '/student/account', labelKey: 'nav.profile', icon: UserRound },
   ],
   Admin: [
-    { to: '/admin', labelKey: 'nav.home', icon: Home, end: true },
-    { to: '/admin/teachers', labelKey: 'nav.teacherReg', icon: Mail },
-    { to: '/admin/users', labelKey: 'nav.accounts', icon: KeyRound },
+    { to: '/admin', labelKey: 'nav.director', icon: Home, end: true },
+    { to: '/admin/teachers', labelKey: 'nav.teachers', icon: GraduationCap },
+    { to: '/admin/users', labelKey: 'nav.users', icon: KeyRound },
+    { to: '/admin/new-teachers', labelKey: 'nav.newTeachers', icon: UserPlus },
     { to: '/teacher', labelKey: 'nav.exams', icon: BookOpen, end: true, activeWhen: isAdminExamNav },
     { to: '/teacher/storage', labelKey: 'nav.storage', icon: Archive },
     { to: '/teacher/weak', labelKey: 'nav.weak', icon: TrendingDown },
@@ -87,11 +88,11 @@ const teacherMobileNav = [
 ];
 
 const adminMobileNav = [
-  { to: '/admin', labelKey: 'nav.home', icon: Home, end: true },
-  { to: '/admin/teachers', labelKey: 'nav.teacher', icon: Mail },
+  { to: '/admin', labelKey: 'nav.director', icon: Home, end: true },
+  { to: '/admin/teachers', labelKey: 'nav.teacher', icon: GraduationCap },
+  { to: '/admin/users', labelKey: 'nav.account', icon: Users },
+  { to: '/admin/new-teachers', labelKey: 'nav.newTeachersShort', icon: UserPlus },
   { to: '/teacher', labelKey: 'nav.exam', icon: BookOpen, end: true, activeWhen: isAdminExamNav },
-  { to: '/teacher/storage', labelKey: 'nav.storage', icon: Archive },
-  { to: '/teacher/cabinet', labelKey: 'nav.cabinet', icon: Users },
 ];
 
 function roleLabel(role, t) {
@@ -142,7 +143,7 @@ export default function AppShell({ title, children, mainClassName = '', action =
   }, [user, role, onLeaveExam]);
   const links = (navByRole[role] || navByRole.Student).filter((item) => {
     if (user?.practice) {
-      return item.to === '/teacher' || item.to === '/teacher/storage' || item.to === '/teacher/weak' || item.to === '/teacher/cabinet' || item.to === '/teacher/new-students' || item.to === '/admin' || item.to === '/admin/teachers' || item.to === '/admin/users' || item.to === '/admin/exams' || item.to === '/student' || item.to === '/student/syllabus' || item.to === '/student/public' || item.to === '/student/teachers' || item.to === '/student/republic' || item.to === '/student/account' || item.to === '/student/wallet' || item.to === '/student/weekend' || item.to === '/teacher/ai';
+      return item.to === '/teacher' || item.to === '/teacher/storage' || item.to === '/teacher/weak' || item.to === '/teacher/cabinet' || item.to === '/teacher/new-students' || item.to === '/admin' || item.to === '/admin/teachers' || item.to === '/admin/users' || item.to === '/admin/new-teachers' || item.to === '/admin/exams' || item.to === '/student' || item.to === '/student/syllabus' || item.to === '/student/public' || item.to === '/student/teachers' || item.to === '/student/republic' || item.to === '/student/account' || item.to === '/student/wallet' || item.to === '/student/weekend' || item.to === '/teacher/ai';
     }
     return true;
   });
@@ -163,7 +164,7 @@ export default function AppShell({ title, children, mainClassName = '', action =
   };
 
   const fullLabel = role === 'Admin'
-    ? 'Admin'
+    ? t('role.admin')
     : String(user?.fullName || user?.email || 'istifadəçi').trim();
   const welcomeName = fullLabel.length <= 28 ? fullLabel : fullLabel.split(/\s+/)[0];
 
@@ -214,7 +215,7 @@ export default function AppShell({ title, children, mainClassName = '', action =
           <div className="shell-user">
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-extrabold">{role === 'Admin' ? t('role.admin') : (user?.fullName || t('role.user'))}</p>
-              <p className="text-xs text-white/70">{roleLabel(role, t)}</p>
+              <p className="text-xs text-white/70">{role === 'Admin' ? t('role.adminHint') : roleLabel(role, t)}</p>
             </div>
             <button type="button" onClick={handleLogout} className="ep-focus text-xs font-extrabold text-white/80">
               {t('common.logout')}

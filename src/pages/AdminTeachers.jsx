@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import AppShell from '../components/AppShell';
 import { Button, Input, Modal, Select, Textarea } from '../components/ui';
 import API from '../api/axios';
@@ -247,6 +248,7 @@ const emptyForm = {
 };
 
 export default function AdminTeachers() {
+  const [params, setParams] = useSearchParams();
   const [teachers, setTeachers] = useState([]);
   const [sortDir, setSortDir] = useState('desc');
   const [nameQuery, setNameQuery] = useState('');
@@ -257,7 +259,7 @@ export default function AdminTeachers() {
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState(null);
-  const [expandedId, setExpandedId] = useState(null);
+  const [expandedId, setExpandedId] = useState(() => params.get('id') || null);
   const [pendingBan, setPendingBan] = useState(null);
 
   const patchTeacher = (updated) => {
@@ -291,6 +293,27 @@ export default function AdminTeachers() {
   useEffect(() => {
     load();
   }, []);
+
+  useEffect(() => {
+    const id = params.get('id');
+    if (id) setExpandedId(id);
+  }, [params]);
+
+  useEffect(() => {
+    if (params.get('new') !== '1') return;
+    setForm({ ...emptyForm, startDate: todayInput() });
+    setEdit(null);
+    setOpen(true);
+    const next = new URLSearchParams(params);
+    next.delete('new');
+    setParams(next, { replace: true });
+  }, [params, setParams]);
+
+  useEffect(() => {
+    if (!expandedId || loading) return;
+    const el = document.getElementById(`teacher-${expandedId}`);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [expandedId, loading]);
 
   const sorted = useMemo(() => {
     const q = nameQuery.trim().toLowerCase();
@@ -424,7 +447,7 @@ export default function AdminTeachers() {
   };
 
   return (
-    <AppShell title="Müəllim qeydiyyatı">
+    <AppShell title="Müəllimlər">
       {pendingBan ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <button type="button" className="absolute inset-0 bg-black/55" aria-label="Ləğv et" onClick={() => setPendingBan(null)} />
@@ -515,7 +538,7 @@ export default function AdminTeachers() {
             const openCard = String(expandedId) === String(t.id);
             const shortLeft = left.days != null && left.days > 0 ? `${left.days} gün qalıb` : left.text;
             return (
-              <li key={t.id} className="overflow-hidden rounded-[26px] bg-[#171a22] p-4 ring-1 ring-white/[0.06]">
+              <li id={`teacher-${t.id}`} key={t.id} className={`overflow-hidden rounded-[26px] bg-[#171a22] p-4 ring-1 ${openCard ? 'ring-[#7c6aff]/45' : 'ring-white/[0.06]'}`}>
                 <button type="button" className="flex w-full items-start gap-3 text-left" onClick={() => setExpandedId(openCard ? null : t.id)}>
                   <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#7c6aff] text-lg font-black">
                     {initials(t)}

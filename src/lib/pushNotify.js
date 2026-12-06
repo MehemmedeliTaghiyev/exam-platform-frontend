@@ -109,7 +109,7 @@ export async function publishUrgentHub(text, admin) {
     body: JSON.stringify({
       action: 'send',
       text,
-      fromName: admin?.fullName || 'Admin',
+      fromName: admin?.fullName || 'Müdür',
       fromId: admin?.id ?? null,
     }),
   });

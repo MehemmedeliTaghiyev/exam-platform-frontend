@@ -573,8 +573,8 @@ export function practiceUser(role) {
       practiceRole: 'Admin',
       id: PRACTICE_ADMIN_ID,
       role: 'Admin',
-      fullName: 'Admin',
-      firstName: 'Admin',
+      fullName: 'Müdür',
+      firstName: 'Müdür',
       lastName: '',
       email: 'practice.admin@local',
     };

@@ -46,7 +46,7 @@ export default function UrgentBroadcastHost() {
         </p>
         <p className="mt-4 whitespace-pre-wrap text-lg font-extrabold leading-snug">{note.text}</p>
         <p className="mt-3 text-xs font-semibold text-white/50">
-          {note.fromName || 'Admin'}
+          {note.fromName || 'Müdür'}
           {note.at ? ` · ${formatDateTime(note.at)}` : ''}
         </p>
         <button

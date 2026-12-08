@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import Header from '../components/home/Header';
 import Hero from '../components/home/Hero';
-import RepublicBanner from '../components/home/RepublicBanner';
 import CtaBand from '../components/home/CtaBand';
 import Footer from '../components/home/Footer';
 import '../components/home/home.css';
@@ -49,7 +48,6 @@ export default function Home() {
       ) : null}
       <main>
         <Hero onPractice={practiceStudent} onTeacherPractice={practiceTeacher} />
-        <RepublicBanner />
         <CtaBand />
       </main>
       <Footer />

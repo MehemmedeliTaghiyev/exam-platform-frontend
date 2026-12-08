@@ -6,7 +6,6 @@ import { useLocale } from '../context/LocaleContext';
 import { goToHash, scrollToHash } from '../lib/scrollToHash';
 
 const LINKS = [
-  { to: '/#imkanlar', labelKey: 'auth.features', hash: 'imkanlar' },
   { to: '/teachers', labelKey: 'auth.findTeacher' },
   { to: '/exams', labelKey: 'auth.openExams' },
   { to: '/#elaqe', labelKey: 'auth.contact', hash: 'elaqe' },

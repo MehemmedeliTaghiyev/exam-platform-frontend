@@ -16,6 +16,7 @@ import {
   ListTree,
   UserRound,
   Bell,
+  Menu,
 } from 'lucide-react';
 import { AuthContext } from '../context/AuthContext';
 import { AI_FEATURE_OPEN } from '../lib/driveLinks';
@@ -31,6 +32,7 @@ import BrandLogo from './BrandLogo';
 import MonthlyExamAd from './MonthlyExamAd';
 import StudentAlerts from './StudentAlerts';
 import { enableUrgentPush, notificationPermission } from '../lib/pushNotify';
+import './teacherPaper.css';
 
 function isAdminExamNav(pathname) {
   return (
@@ -119,12 +121,14 @@ function QepikMark({ size = 18 }) {
   );
 }
 
-export default function AppShell({ title, children, mainClassName = '', action = null, onLeaveExam = null }) {
+export default function AppShell({ title, children, mainClassName = '', action = null, onLeaveExam = null, tone = '' }) {
   const { user, logout } = useContext(AuthContext);
   const { t } = useLocale();
   const navigate = useNavigate();
   const location = useLocation();
   const role = normalizeRole(user?.role);
+  const paper = tone === 'paper';
+  const [menuOpen, setMenuOpen] = useState(false);
   const tokens = useTeacherTokens(user);
   const wallet = useStudentWallet(user);
   const [pushAsk, setPushAsk] = useState(() => !onLeaveExam && notificationPermission() === 'default');
@@ -140,6 +144,9 @@ export default function AppShell({ title, children, mainClassName = '', action =
       syncTeacherQuizReminders(user);
     }).catch(() => {});
   }, [user, role, onLeaveExam]);
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname]);
   const links = (navByRole[role] || navByRole.Student).filter((item) => {
     if (user?.practice) {
       return item.to === '/teacher' || item.to === '/teacher/storage' || item.to === '/teacher/weak' || item.to === '/teacher/cabinet' || item.to === '/teacher/new-students' || item.to === '/admin' || item.to === '/admin/teachers' || item.to === '/admin/users' || item.to === '/admin/exams' || item.to === '/student' || item.to === '/student/syllabus' || item.to === '/student/public' || item.to === '/student/teachers' || item.to === '/student/republic' || item.to === '/student/account' || item.to === '/student/wallet' || item.to === '/student/weekend' || item.to === '/teacher/ai';
@@ -180,11 +187,12 @@ export default function AppShell({ title, children, mainClassName = '', action =
         : links;
 
   return (
-    <div className={classNames('shell-page', role === 'Student' && 'shell-student', (role === 'Teacher' || role === 'Admin') && 'shell-teacher')}>
+    <div className={classNames('shell-page', role === 'Student' && 'shell-student', (role === 'Teacher' || role === 'Admin') && 'shell-teacher', paper && 'shell-paper')}>
+      {paper && menuOpen ? <button type="button" className="shell-scrim" aria-label="Menyunu bağla" onClick={() => setMenuOpen(false)} /> : null}
       <div className="shell-frame">
-        <aside className="shell-side">
+        <aside className={classNames('shell-side', paper && menuOpen && 'is-open')}>
           <div className="shell-logo">
-            <BrandLogo size={32} nameClassName="text-white" />
+            <BrandLogo size={paper ? 44 : 32} nameClassName="text-white" />
           </div>
           <nav className="shell-nav" aria-label="Kabinet menyusu">
             {links.map((item) => {
@@ -225,11 +233,24 @@ export default function AppShell({ title, children, mainClassName = '', action =
         <div className="shell-main">
           <header className="shell-top">
             <div className="shell-heading">
-              <p className="shell-welcome">{greeting(t)}, {welcomeName}</p>
-              {title ? <h1 className="shell-title">{title}</h1> : null}
+              {paper ? (
+                <button
+                  type="button"
+                  className="shell-burger"
+                  aria-label="Menyunu aç"
+                  aria-expanded={menuOpen}
+                  onClick={() => setMenuOpen(true)}
+                >
+                  <Menu size={22} />
+                </button>
+              ) : null}
+              <div>
+                <p className="shell-welcome">{greeting(t)}, {welcomeName}</p>
+                {title ? <h1 className="shell-title">{title}</h1> : null}
+              </div>
             </div>
             <div className="shell-top-actions">
-              {role === 'Teacher' ? (
+              {role === 'Teacher' && !paper ? (
                 <button
                   type="button"
                   className="shell-jeton"
@@ -253,7 +274,7 @@ export default function AppShell({ title, children, mainClassName = '', action =
                   </button>
                 </>
               ) : null}
-              {role === 'Teacher' || role === 'Admin' ? (
+              {(role === 'Teacher' || role === 'Admin') && !paper ? (
                 <button
                   type="button"
                   onClick={handleLogout}

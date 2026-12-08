@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Archive, BookOpen, CalendarDays, Check, ChevronDown, ChevronRight, Plus, Search } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { BookOpen, CalendarDays, ChevronDown, Plus } from 'lucide-react';
 import { AuthContext } from '../context/AuthContext';
 import AppShell from '../components/AppShell';
 import ExamRow from '../components/ExamRow';
@@ -9,7 +9,6 @@ import { createExam, createSubject, deleteExam, fetchExams, fetchOwnProfile, fet
 import { isWeeklyQuiz } from '../lib/examKind';
 import { errorMessage, examCanEdit, isExamDraft, isExamLive, normalizeRole, resolveExamStatus } from '../lib/utils';
 import { republicAdminExams, republicMonthLabel } from '../lib/republicExam';
-import TokenBanner from '../components/TokenBanner';
 import { filterPublicExams, uniqueSubjects } from '../lib/publicExams';
 import { driveFileViewUrl, EXAM_CREATE_OPEN, parseDriveFileId } from '../lib/driveLinks';
 import { resolvedShareVisibility, withMixedMark } from '../lib/syllabus';
@@ -41,38 +40,6 @@ const STATUS_FILTERS = [
   { id: 'finished', label: 'Bitmiş' },
 ];
 
-function FilterSheet({ title, open, onClose, children }) {
-  if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-[60]" onClick={onClose}>
-      <div className="absolute inset-0 bg-black/55" />
-      <div
-        className="absolute inset-x-0 bottom-0 rounded-t-[28px] bg-[#1a1d26] px-5 pb-[max(28px,env(safe-area-inset-bottom))] pt-3 text-white shadow-[0_-16px_40px_rgba(0,0,0,0.35)]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-white/20" />
-        <p className="mb-1 text-[15px] font-extrabold text-white/45">{title}</p>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function SheetRow({ active, children, onClick, trailing = null }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex min-h-14 w-full items-center justify-between gap-3 border-b border-white/[0.06] text-left text-[17px] font-extrabold last:border-0 ${
-        active ? 'text-[#9d8cff]' : 'text-white'
-      }`}
-    >
-      <span>{children}</span>
-      {trailing || (active ? <Check size={18} /> : null)}
-    </button>
-  );
-}
-
 function toDatetimeLocalValue(date) {
   const d = date instanceof Date ? date : new Date(date);
   const pad = (n) => String(n).padStart(2, '0');
@@ -93,7 +60,6 @@ export default function TeacherDashboard() {
   const [showModal, setShowModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const [periodUser, setPeriodUser] = useState(user);
   const [notice, setNotice] = useState('');
   const [, setTick] = useState(0);
   const skipDraftRef = useRef(false);
@@ -118,7 +84,6 @@ export default function TeacherDashboard() {
   const [pickDate, setPickDate] = useState('');
   const [fen, setFen] = useState('all');
   const [monthFilter, setMonthFilter] = useState('all');
-  const [sheet, setSheet] = useState('');
   const dateRef = useRef(null);
 
   formRef.current = {
@@ -158,7 +123,6 @@ export default function TeacherDashboard() {
       ]);
       setExams(examList);
       setSubjects(subjectList);
-      if (me) setPeriodUser({ ...user, ...me, role: user?.role || 'Teacher' });
       if (me?.driveFolderUrl) setFolderUrl(me.driveFolderUrl);
       if (subjectList[0]) setSubjectId((prev) => prev || String(subjectList[0].id));
       else setSubjectMode('new');
@@ -441,9 +405,6 @@ export default function TeacherDashboard() {
   const filteredOn = isAdmin
     ? examFilter !== 'all' || monthFilter !== 'all'
     : examFilter !== 'all' || dateMode !== 'all' || fen !== 'all' || Boolean(pickDate);
-  const dateActive = dateMode !== 'all' || Boolean(pickDate);
-  const fenActive = fen !== 'all';
-  const monthActive = monthFilter !== 'all';
   const monthLabel = monthFilter === 'all' ? 'Bütün aylar' : republicMonthLabel(monthFilter);
   const dateLabel = pickDate
     ? shortDay(pickDate)
@@ -457,7 +418,6 @@ export default function TeacherDashboard() {
   const setDay = (mode) => {
     setDateMode(mode);
     setPickDate('');
-    setSheet('');
   };
 
   const clearFilters = () => {
@@ -466,242 +426,155 @@ export default function TeacherDashboard() {
     setPickDate('');
     setFen('all');
     setMonthFilter('all');
-    setSheet('');
   };
 
   const openDatePicker = () => {
-    setSheet('');
     window.setTimeout(() => dateRef.current?.showPicker?.() || dateRef.current?.click(), 80);
   };
 
   return (
     <AppShell
+      tone="paper"
       title="İmtahanlar"
       action={isAdmin ? null : (
-        <Button
+        <button
+          type="button"
+          className="td-create"
           disabled={!EXAM_CREATE_OPEN}
           title={EXAM_CREATE_OPEN ? undefined : 'Tezliklə'}
           onClick={() => { if (EXAM_CREATE_OPEN) setShowModal(true); }}
         >
-          <Plus size={16} />{' '}
-          <span className="max-[767px]:sr-only">
-            {EXAM_CREATE_OPEN ? 'Yeni imtahan' : 'İmtahan yarat · tezliklə'}
-          </span>
-          {!EXAM_CREATE_OPEN ? <span className="min-[768px]:hidden text-[10px] font-extrabold">tezliklə</span> : null}
-        </Button>
+          <Plus size={18} />
+          İmtahan yarat
+          {!EXAM_CREATE_OPEN ? <span className="td-tag">tezliklə</span> : null}
+        </button>
       )}
     >
-      {isAdmin ? null : <TokenBanner user={periodUser || user} />}
-      {isAdmin ? null : (
-        <Link
-          to="/teacher/storage"
-          className="mb-4 flex min-h-12 items-center justify-between gap-3 rounded-2xl bg-[#171a22] px-4 py-3 text-white ring-1 ring-white/10 min-[1024px]:hidden"
-        >
-          <span className="inline-flex items-center gap-2 text-sm font-extrabold">
-            <Archive size={18} className="text-[#a89bff]" />
-            Anbar — sınaq sifarişi və PDF
-          </span>
-          <ChevronRight size={18} className="text-white/40" />
-        </Link>
-      )}
       {notice && (
         <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
           {notice}
         </div>
       )}
 
-      <div className="teacher-home">
-      <div className="exam-board teacher-board rounded-[28px] p-4 ring-1 ring-[var(--line)]">
-        <div className="flex rounded-full bg-black/25 p-1">
-          {STATUS_FILTERS.map((item) => {
-            const on = examFilter === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setExamFilter(item.id)}
-                className={`min-h-9 flex-1 rounded-full px-2 text-[13px] font-extrabold ${
-                  on ? 'bg-[#c4a35a] text-[#1a160e]' : 'text-white/50'
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
-        {isAdmin ? (
-          <>
+      <section className="td-panel" aria-label="İmtahan siyahısı">
+        <div className="td-tabs" role="tablist">
+          {STATUS_FILTERS.map((item) => (
             <button
+              key={item.id}
               type="button"
-              onClick={() => setSheet(sheet === 'month' ? '' : 'month')}
-              className={`mt-3 inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-full px-3 text-sm font-extrabold ${
-                monthActive ? 'bg-[#c4a35a] text-[#1a160e]' : 'bg-black/25 text-white/80'
-              }`}
+              role="tab"
+              aria-selected={examFilter === item.id}
+              onClick={() => setExamFilter(item.id)}
             >
-              <CalendarDays size={16} />
-              <span className="truncate">{monthLabel}</span>
-              <ChevronDown size={16} className="shrink-0 opacity-70" />
+              {item.label}
             </button>
-            <FilterSheet title="Ay" open={sheet === 'month'} onClose={() => setSheet('')}>
-              <SheetRow
-                active={!monthActive}
-                onClick={() => {
-                  setMonthFilter('all');
-                  setSheet('');
-                }}
+          ))}
+        </div>
+        <div className="td-filters">
+          {isAdmin ? (
+            <label className="td-sel">
+              <select
+                aria-label="Ay"
+                value={monthFilter}
+                onChange={(event) => setMonthFilter(event.target.value)}
               >
-                Bütün aylar
-              </SheetRow>
-              {monthKeys.map((key) => (
-                <SheetRow
-                  key={key}
-                  active={monthFilter === key}
-                  onClick={() => {
-                    setMonthFilter(key);
-                    setSheet('');
+                <option value="all">Bütün aylar</option>
+                {monthKeys.map((key) => (
+                  <option key={key} value={key}>{republicMonthLabel(key)}</option>
+                ))}
+              </select>
+              <span>
+                <CalendarDays size={18} />
+                <em style={{ fontStyle: 'normal' }}>{monthLabel}</em>
+                <ChevronDown size={16} />
+              </span>
+            </label>
+          ) : (
+            <>
+              <label className="td-sel">
+                <select
+                  aria-label="Gün"
+                  value={dateMode === 'pick' ? 'pick' : dateMode}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (value === 'pick') {
+                      openDatePicker();
+                      return;
+                    }
+                    setDay(value);
                   }}
                 >
-                  {republicMonthLabel(key)}
-                </SheetRow>
-              ))}
-            </FilterSheet>
-          </>
-        ) : (
-          <>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setSheet(sheet === 'date' ? '' : 'date')}
-                className={`inline-flex h-11 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-extrabold ${
-                  dateActive ? 'bg-[#c4a35a] text-[#1a160e]' : 'bg-black/25 text-white/80'
-                }`}
-              >
-                <CalendarDays size={16} />
-                <span className="truncate">{dateLabel}</span>
-                <ChevronDown size={16} className="shrink-0 opacity-70" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setSheet(sheet === 'fen' ? '' : 'fen')}
-                className={`inline-flex h-11 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-extrabold ${
-                  fenActive ? 'bg-[#c4a35a] text-[#1a160e]' : 'bg-black/25 text-white/80'
-                }`}
-              >
-                <BookOpen size={16} />
-                <span className="truncate">{fenLabel}</span>
-                <ChevronDown size={16} className="shrink-0 opacity-70" />
-              </button>
-            </div>
-            <input
-              ref={dateRef}
-              type="date"
-              value={pickDate}
-              onChange={(e) => {
-                const value = e.target.value;
-                setPickDate(value);
-                setDateMode(value ? 'pick' : 'all');
-                setSheet('');
-              }}
-              aria-hidden
-              tabIndex={-1}
-              className="sr-only"
-            />
-            <FilterSheet title="Tarix" open={sheet === 'date'} onClose={() => setSheet('')}>
-              <SheetRow active={!dateActive} onClick={() => setDay('all')}>Bütün günlər</SheetRow>
-              <SheetRow active={dateMode === 'today'} onClick={() => setDay('today')}>Bu gün</SheetRow>
-              <SheetRow active={dateMode === 'yesterday'} onClick={() => setDay('yesterday')}>Dünən</SheetRow>
-              <SheetRow
-                active={dateMode === 'pick' && Boolean(pickDate)}
-                onClick={openDatePicker}
-                trailing={<ChevronRight size={18} className="text-[#9d8cff]" />}
-              >
-                <span className="inline-flex items-center gap-2 text-[#9d8cff]">
-                  <CalendarDays size={16} /> {pickDate ? shortDay(pickDate) : 'Tarix seç...'}
+                  <option value="all">Bütün günlər</option>
+                  <option value="today">Bu gün</option>
+                  <option value="yesterday">Dünən</option>
+                  <option value="pick">{pickDate ? shortDay(pickDate) : 'Tarix seç'}</option>
+                </select>
+                <span>
+                  <CalendarDays size={18} />
+                  <em style={{ fontStyle: 'normal' }}>{dateLabel}</em>
+                  <ChevronDown size={16} />
                 </span>
-              </SheetRow>
-            </FilterSheet>
-            <FilterSheet title="Fənn" open={sheet === 'fen'} onClose={() => setSheet('')}>
-              <SheetRow
-                active={!fenActive}
-                onClick={() => {
-                  setFen('all');
-                  setSheet('');
+              </label>
+              <input
+                ref={dateRef}
+                type="date"
+                value={pickDate}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setPickDate(value);
+                  setDateMode(value ? 'pick' : 'all');
                 }}
-              >
-                Bütün fənlər
-              </SheetRow>
-              {fenNames.map((name) => (
-                <SheetRow
-                  key={name}
-                  active={fen === name}
-                  onClick={() => {
-                    setFen(name);
-                    setSheet('');
-                  }}
-                >
-                  {name}
-                </SheetRow>
-              ))}
-            </FilterSheet>
-          </>
-        )}
-
-        <div className="mt-4 flex items-center justify-between text-xs font-bold text-white/45">
+                aria-hidden
+                tabIndex={-1}
+                className="sr-only"
+              />
+              {fenNames.length ? (
+                <label className="td-sel">
+                  <select aria-label="Fənn" value={fen} onChange={(event) => setFen(event.target.value)}>
+                    <option value="all">Bütün fənlər</option>
+                    {fenNames.map((name) => (
+                      <option key={name} value={name}>{name}</option>
+                    ))}
+                  </select>
+                  <span>
+                    <BookOpen size={18} />
+                    <em style={{ fontStyle: 'normal' }}>{fenLabel}</em>
+                    <ChevronDown size={16} />
+                  </span>
+                </label>
+              ) : null}
+            </>
+          )}
+        </div>
+        <div className="td-count">
           <span>{loading ? '…' : `${visibleExams.length} imtahan`}</span>
           {filteredOn ? (
-            <button type="button" onClick={clearFilters} className="font-extrabold text-[#c4a35a]">
-              Təmizlə
-            </button>
+            <button type="button" onClick={clearFilters}>Təmizlə</button>
           ) : null}
         </div>
-
-        <div className="mt-3 space-y-3">
-          {loading ? (
-            <>
-              <Skeleton className="h-16 rounded-[22px]" />
-              <Skeleton className="h-16 rounded-[22px]" />
-            </>
-          ) : exams.length === 0 ? (
-            <div className="px-4 py-12 text-center">
-              <p className="font-extrabold">Hələ imtahan yoxdur</p>
-              <p className="mt-1 text-sm font-semibold text-white/45">
-                {isAdmin ? 'Respublika sınaqları burada görünəcək.' : 'Fənn seçərək ilk imtahanı əlavə edin.'}
-              </p>
-              {isAdmin ? null : (
-                <Button
-                  className="mt-5"
-                  disabled={!EXAM_CREATE_OPEN}
-                  title={EXAM_CREATE_OPEN ? undefined : 'Tezliklə'}
-                  onClick={() => { if (EXAM_CREATE_OPEN) setShowModal(true); }}
-                >
-                  <Plus size={16} /> {EXAM_CREATE_OPEN ? 'İmtahan yarat' : 'İmtahan yarat · tezliklə'}
-                </Button>
-              )}
-            </div>
-          ) : visibleExams.length === 0 ? (
-            <div className="px-4 py-12 text-center">
-              <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-white/5 text-white/40">
-                <Search size={22} />
-              </span>
-              <p className="mt-4 font-extrabold">Uyğun imtahan yoxdur</p>
-              <p className="mt-1 text-sm font-semibold text-white/45">
-                {isAdmin ? 'Başqa ay seçin.' : 'Başqa gün və ya fənn seçin.'}
-              </p>
-              {filteredOn ? (
-                <button
-                  type="button"
-                  onClick={clearFilters}
-                  className="mt-5 rounded-full bg-[#c4a35a] px-4 py-2 text-sm font-extrabold text-[#1a160e]"
-                >
-                  Bütün imtahanlara bax
-                </button>
-              ) : null}
-            </div>
-          ) : (
-            <div className="exam-board-list">
+        {loading ? (
+          <div className="td-list">
+            <Skeleton className="h-16 rounded-[20px]" />
+            <Skeleton className="h-16 rounded-[20px]" />
+          </div>
+        ) : exams.length === 0 ? (
+          <div className="td-empty">
+            <div className="ring"><BookOpen size={32} /></div>
+            <h3>Hələ imtahan yoxdur</h3>
+            <p>{isAdmin ? 'Respublika sınaqları burada görünəcək.' : 'Fənn seçərək ilk imtahanı əlavə edin.'}</p>
+          </div>
+        ) : visibleExams.length === 0 ? (
+          <div className="td-empty">
+            <div className="ring"><BookOpen size={32} /></div>
+            <h3>Uyğun imtahan yoxdur</h3>
+            <p>{isAdmin ? 'Başqa ay seçin.' : 'Başqa gün və ya fənn seçin.'}</p>
+          </div>
+        ) : (
+          <div className="td-list">
             {visibleExams.map((exam) => (
               <ExamRow
                 key={exam.id}
+                paper
                 exam={exam}
                 onOpen={() =>
                   exam.source === 'republic'
@@ -713,12 +586,9 @@ export default function TeacherDashboard() {
                 onToggleRanking={exam.source === 'republic' ? undefined : handleToggleRanking}
               />
             ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      </div>
+          </div>
+        )}
+      </section>
 
       <Modal open={showModal} title="Yeni imtahan yarat" onClose={closeModal}>
         <form onSubmit={handleCreateExam} noValidate className="space-y-4">

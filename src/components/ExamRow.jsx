@@ -37,7 +37,7 @@ function ActionSheet({ open, title, onClose, children }) {
   );
 }
 
-export default function ExamRow({ exam, onOpen, onDelete, onStats, mine, onToggleRanking }) {
+export default function ExamRow({ exam, onOpen, onDelete, onStats, mine, onToggleRanking, paper = false }) {
   const { user } = useContext(AuthContext);
   const canSave = Boolean(user?.id) && (user?.role === 'Student' || user?.practiceRole === 'Student');
   const [saved, setSaved] = useState(() => localDb.isExamSaved(user?.id, exam?.id));
@@ -100,19 +100,24 @@ export default function ExamRow({ exam, onOpen, onDelete, onStats, mine, onToggl
 
   if (teacher) {
     return (
-      <article className="rounded-[24px] bg-[#1c212c] p-4 text-white">
+      <article className={paper
+        ? 'rounded-[20px] border border-[#e4e4e4] bg-white p-4 text-[#111]'
+        : 'rounded-[24px] bg-[#1c212c] p-4 text-white'}
+      >
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             {badge ? (
               <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-extrabold ${
-                live ? 'bg-[#1f7a3a] text-[#b6f0c8]' : 'bg-white/10 text-white/70'
+                live
+                  ? 'bg-[#1f7a3a] text-[#b6f0c8]'
+                  : paper ? 'bg-[#f4f4f4] text-[#5f5f5f]' : 'bg-white/10 text-white/70'
               }`}
               >
                 {live ? <span className="h-1.5 w-1.5 rounded-full bg-[#86efac]" /> : null}
                 {badge}
               </span>
             ) : null}
-            <span className="rounded-full bg-white/[0.06] px-2.5 py-1 text-[11px] font-extrabold text-white/55">
+            <span className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold ${paper ? 'bg-[#f4f4f4] text-[#5f5f5f]' : 'bg-white/[0.06] text-white/55'}`}>
               {publicExam ? 'Açıq' : 'Özəl'}
             </span>
             {weekly || isRepublicExam(exam) ? null : (
@@ -125,7 +130,7 @@ export default function ExamRow({ exam, onOpen, onDelete, onStats, mine, onToggl
                   onToggleRanking?.(exam, next);
                 }}
                 className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold ${
-                  rankingOn ? 'bg-[#1f7a3a] text-[#b6f0c8]' : 'bg-white/10 text-white/55'
+                  rankingOn ? 'bg-[#1f7a3a] text-[#b6f0c8]' : paper ? 'bg-[#f4f4f4] text-[#5f5f5f]' : 'bg-white/10 text-white/55'
                 }`}
               >
                 {rankingOn ? 'Sıralama açıq' : 'Sıralama bağlı'}
@@ -136,7 +141,7 @@ export default function ExamRow({ exam, onOpen, onDelete, onStats, mine, onToggl
             type="button"
             aria-label="Əməliyyatlar"
             onClick={() => setMenu(true)}
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-white/45"
+            className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${paper ? 'text-[#5f5f5f]' : 'text-white/45'}`}
           >
             <MoreVertical size={18} />
           </button>
@@ -145,11 +150,11 @@ export default function ExamRow({ exam, onOpen, onDelete, onStats, mine, onToggl
           <span className="block text-[17px] font-black leading-snug">{title}</span>
         </button>
         <div className="mt-2 flex items-end justify-between gap-3">
-          <p className="min-w-0 text-sm font-semibold text-white/45">{meta || examSubject(exam)}</p>
+          <p className={`min-w-0 text-sm font-semibold ${paper ? 'text-[#5f5f5f]' : 'text-white/45'}`}>{meta || examSubject(exam)}</p>
           <button
             type="button"
             onClick={openStats}
-            className="shrink-0 text-sm font-extrabold text-[#9d8cff]"
+            className={`shrink-0 text-sm font-extrabold ${paper ? 'text-[#a51c30]' : 'text-[#9d8cff]'}`}
           >
             Statistika →
           </button>

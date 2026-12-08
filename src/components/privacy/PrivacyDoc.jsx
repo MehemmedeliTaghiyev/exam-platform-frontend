@@ -4,12 +4,13 @@ import { renderRich } from './rich';
 
 export default function PrivacyDoc({ doc }) {
   const { hash } = useLocation();
-  const [open, setOpen] = useState(() => new Set(doc.sections[0] ? [doc.sections[0].id] : []));
+  const [open, setOpen] = useState(() => new Set());
 
   useEffect(() => {
     const id = String(hash || '').replace('#', '');
-    const next = new Set(doc.sections[0] ? [doc.sections[0].id] : []);
-    if (id && doc.sections.some((section) => section.id === id)) next.add(id);
+    const next = new Set();
+    const owner = doc.sections.find((section) => section.id === id || (section.marks || []).includes(id));
+    if (owner) next.add(owner.id);
     setOpen(next);
   }, [doc, hash]);
 
@@ -22,6 +23,8 @@ export default function PrivacyDoc({ doc }) {
 
   const openAll = () => setOpen(new Set(doc.sections.map((section) => section.id)));
   const closeAll = () => setOpen(new Set());
+  const allOpen = doc.sections.length > 0 && doc.sections.every((section) => open.has(section.id));
+  const allClosed = open.size === 0;
 
   const toggle = (id) => {
     setOpen((current) => {
@@ -41,14 +44,15 @@ export default function PrivacyDoc({ doc }) {
         <p key={paragraph}>{renderRich(paragraph, paragraph.slice(0, 24))}</p>
       ))}
       <div className="priv-acc-actions">
-        <button type="button" onClick={openAll}>Bölmələri aç</button>
-        <button type="button" onClick={closeAll}>Bölmələri bağla</button>
+        <button type="button" className={allOpen ? 'is-on' : ''} onClick={openAll}>Bölmələri aç</button>
+        <button type="button" className={allClosed ? 'is-on' : ''} onClick={closeAll}>Bölmələri bağla</button>
       </div>
       <div className="priv-acc">
         {doc.sections.map((section) => {
           const expanded = open.has(section.id);
           return (
             <section key={section.id} id={section.id} className={expanded ? 'is-open' : ''}>
+              {(section.marks || []).map((mark) => <span key={mark} id={mark} />)}
               <h3>
                 <button type="button" aria-expanded={expanded} onClick={() => toggle(section.id)}>
                   <svg viewBox="0 0 16 16" aria-hidden="true">

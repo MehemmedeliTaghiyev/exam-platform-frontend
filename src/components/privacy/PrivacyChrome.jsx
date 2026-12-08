@@ -82,6 +82,7 @@ export default function PrivacyChrome({ banner, crumb, children }) {
       items: [
         { to: '/support', label: 'Dəstək' },
         { to: '/delete-account', label: 'Hesabı sil' },
+        { to: '/privacy/login', label: 'ExamPulseKey' },
         { href: CONTACT_MAILTO, label: 'E-poçt yazın' },
       ],
     },

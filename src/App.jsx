@@ -64,6 +64,7 @@ function App() {
       <Route path="/register/student" element={<Register />} />
       <Route path="/join/:code" element={<JoinStudent />} />
       <Route path="/reklam" element={<PromoAd />} />
+      <Route path="/privacy/login" element={<Legal />} />
       <Route path="/privacy/search" element={<Legal />} />
       <Route path="/privacy" element={<Legal />} />
       <Route path="/terms" element={<Legal />} />

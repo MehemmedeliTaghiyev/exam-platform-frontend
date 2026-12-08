@@ -1,8 +1,10 @@
 import { useContext, useEffect, useState } from 'react';
 import { Ban, MoreVertical, Search } from 'lucide-react';
 import AppShell from './AppShell';
+import { ConfirmDialog } from './ui';
 import { AuthContext } from '../context/AuthContext';
 import API from '../api/axios';
+import { deleteStudentAccount, restoreStudentAccount } from '../lib/examApi';
 import { errorMessage, unwrapList } from '../lib/utils';
 import { localDb } from '../lib/localDb';
 import { isPractice, practiceAdminStudents, practiceAdminTeachers } from '../lib/practice';
@@ -28,6 +30,18 @@ function initials(name) {
   return String(name || 'A').trim().charAt(0).toUpperCase() || 'A';
 }
 
+function paperInitials(name) {
+  const parts = String(name || 'A').trim().split(/\s+/).filter(Boolean);
+  const letters = parts.slice(0, 2).map((part) => part.charAt(0)).join('');
+  return (letters || 'A').toLocaleUpperCase('az');
+}
+
+function studentLine(row) {
+  const group = String(row.groupName || '').trim();
+  if (group && group !== '—') return `Qrup №${group}`;
+  return row.email || '';
+}
+
 function shortDate(value) {
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '—';
@@ -35,7 +49,7 @@ function shortDate(value) {
   return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
 }
 
-export default function AccessUsersPanel({ title, description, descriptions, roles, canToggleAccess = true, toggleAccessRoles = null }) {
+export default function AccessUsersPanel({ title, description, descriptions, roles, canToggleAccess = true, toggleAccessRoles = null, tone = '' }) {
   const { user } = useContext(AuthContext);
   const [tab, setTab] = useState(roles[0].id);
   const [users, setUsers] = useState([]);
@@ -45,6 +59,10 @@ export default function AccessUsersPanel({ title, description, descriptions, rol
   const [error, setError] = useState('');
   const [menuUser, setMenuUser] = useState(null);
   const [nameQuery, setNameQuery] = useState('');
+  const [listTab, setListTab] = useState('active');
+  const [toast, setToast] = useState('');
+  const [ask, setAsk] = useState(null);
+  const askConfirm = (text, note) => new Promise((resolve) => setAsk({ text, note, resolve }));
 
   const loadRole = async (role) => {
     if (user?.practice || isPractice()) {
@@ -82,6 +100,12 @@ export default function AccessUsersPanel({ title, description, descriptions, rol
     load(tab);
   }, [tab]);
 
+  useEffect(() => {
+    if (!toast) return undefined;
+    const id = window.setTimeout(() => setToast(''), 2400);
+    return () => window.clearTimeout(id);
+  }, [toast]);
+
   const currentLabel = roles.find((r) => r.id === tab)?.label || 'İstifadəçilər';
   const allowToggle = toggleAccessRoles ? toggleAccessRoles.includes(tab) : canToggleAccess;
   const teacherToggle = tab === 'Teacher';
@@ -99,18 +123,146 @@ export default function AccessUsersPanel({ title, description, descriptions, rol
       if (user?.practice || isPractice()) {
         setUsers((prev) => prev.map((row) => (String(row.id) === String(u.id) ? { ...row, isAccessEnabled: next } : row)));
         setMenuUser(null);
+        if (tone === 'paper') setToast(next ? 'Giriş açıldı' : 'Giriş bağlandı');
         return;
       }
       await API.patch(`/Users/${u.id}/access`, { enabled: next });
       if (teacherToggle) localDb.setTeacherSidelined(u.id, !next);
       await load(tab);
       setMenuUser(null);
+      if (tone === 'paper') setToast(next ? 'Giriş açıldı' : 'Giriş bağlandı');
     } catch (err) {
       setError(errorMessage(err, 'Əməliyyat alınmadı.'));
     } finally {
       setBusyId(null);
     }
   };
+
+  const dropUser = async (u) => {
+    if (!u?.id || busyId) return;
+    const ok = await askConfirm('Tələbə silinsin?', 'Silmə yumşaqdır, sonra bərpa etmək olar.');
+    if (!ok) return;
+    setBusyId(u.id);
+    setError('');
+    try {
+      if (user?.practice || isPractice()) {
+        setUsers((prev) => prev.map((row) => (String(row.id) === String(u.id) ? { ...row, isDeleted: true } : row)));
+      } else {
+        await deleteStudentAccount(u.id);
+        await load(tab);
+      }
+      setListTab('deleted');
+      setToast('Tələbə silindi. Sonra bərpa edə bilərsiniz.');
+    } catch (err) {
+      setError(errorMessage(err, 'Əməliyyat alınmadı.'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const restoreUser = async (u) => {
+    if (!u?.id || busyId) return;
+    setBusyId(u.id);
+    setError('');
+    try {
+      if (user?.practice || isPractice()) {
+        setUsers((prev) => prev.map((row) => (String(row.id) === String(u.id) ? { ...row, isDeleted: false } : row)));
+      } else {
+        await restoreStudentAccount(u.id);
+        await load(tab);
+      }
+      setListTab('active');
+      setToast('Tələbə bərpa edildi.');
+    } catch (err) {
+      setError(errorMessage(err, 'Əməliyyat alınmadı.'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  if (tone === 'paper') {
+    const activeUsers = users.filter((row) => !row.isDeleted);
+    const deletedUsers = users.filter((row) => row.isDeleted);
+    const pool = listTab === 'deleted' ? deletedUsers : activeUsers;
+    const shown = pool.filter((row) => !q || `${row.fullName || ''} ${row.email || ''}`.toLocaleLowerCase('az').includes(q));
+    return (
+      <AppShell title={title} tone="paper">
+        <ConfirmDialog
+          open={Boolean(ask)}
+          text={ask?.text}
+          note={ask?.note}
+          onCancel={() => { ask?.resolve(false); setAsk(null); }}
+          onConfirm={() => { ask?.resolve(true); setAsk(null); }}
+        />
+        <p className="ns-lead">{blurb}</p>
+        <label className="ac-search">
+          <Search size={16} />
+          <input
+            value={nameQuery}
+            onChange={(e) => setNameQuery(e.target.value)}
+            placeholder="Ad ilə axtar"
+          />
+        </label>
+        <div className="ns-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={listTab === 'active'} onClick={() => setListTab('active')}>
+            Aktiv · {activeUsers.length}
+          </button>
+          <button type="button" role="tab" aria-selected={listTab === 'deleted'} onClick={() => setListTab('deleted')}>
+            Silinmiş · {deletedUsers.length}
+          </button>
+        </div>
+        <div className="cb-head">
+          <h2>Tələbələr</h2>
+          <span className="cb-count">{shown.length} nəfər</span>
+        </div>
+        {error ? <p className="cb-error">{error}</p> : null}
+        {loading ? <p className="cb-sub">Yüklənir...</p> : null}
+        {!loading && !error && !shown.length ? (
+          <div className="ns-empty">
+            <h3>{q ? 'Heç nə tapılmadı.' : 'Tələbələr yoxdur.'}</h3>
+          </div>
+        ) : null}
+        <ul className="ns-rows">
+          {shown.map((row) => {
+            const closed = !row.isAccessEnabled;
+            return (
+              <li key={row.id} className={`ns-row ac-row${closed && listTab === 'active' ? ' off' : ''}`}>
+                <span className="ns-av" aria-hidden="true">{paperInitials(row.fullName)}</span>
+                <div className="ns-who">
+                  <strong>{row.fullName || '—'}</strong>
+                  <small>{studentLine(row)}</small>
+                </div>
+                {listTab === 'deleted' ? (
+                  <button type="button" className="ns-sm red" disabled={busyId === row.id} onClick={() => restoreUser(row)}>
+                    Bərpa et
+                  </button>
+                ) : (
+                  <div className="ac-actions">
+                    <button
+                      type="button"
+                      className="ac-sw"
+                      role="switch"
+                      aria-checked={row.isAccessEnabled}
+                      aria-label={row.isAccessEnabled ? 'Giriş açıq' : 'Giriş bağlı'}
+                      disabled={busyId === row.id}
+                      onClick={() => setAccess(row)}
+                    >
+                      <span />
+                    </button>
+                    <em>{row.isAccessEnabled ? 'Giriş açıq' : 'Giriş bağlı'}</em>
+                    <button type="button" className="ns-sm" disabled={busyId === row.id} onClick={() => dropUser(row)}>
+                      Sil
+                    </button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <p className={`an-toast${toast ? ' show' : ''}`} role="status">{toast}</p>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell title={title}>

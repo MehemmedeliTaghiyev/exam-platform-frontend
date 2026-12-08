@@ -890,6 +890,11 @@ export async function deleteStudentAccount(id) {
   return unwrapItem(res.data) || res.data;
 }
 
+export async function restoreStudentAccount(id) {
+  const res = await API.post(`/Users/${id}/restore`);
+  return unwrapItem(res.data) || res.data;
+}
+
 export async function createSubject(name) {
   const trimmed = name.trim();
   if (isPractice()) return localDb.addSubject(trimmed);

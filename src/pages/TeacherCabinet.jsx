@@ -1,11 +1,11 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Club, Lock, LogOut, Moon, Plus, Trash2, UserPlus } from 'lucide-react';
+import { Lock, LogOut, Moon, Plus, Trash2, UserPlus } from 'lucide-react';
 import AppShell from '../components/AppShell';
 import { AuthContext } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { LanguageSwitch, useLocale } from '../context/LocaleContext';
-import { Button, ConfirmDialog, Input, Modal, Select, Textarea } from '../components/ui';
+import { Button, ConfirmDialog, Input, Modal, Textarea } from '../components/ui';
 import {
   createGroup,
   deleteGroup,
@@ -22,7 +22,6 @@ import { PREFERENCE_OPTIONS, teacherSubjectOf } from '../lib/storageCatalog';
 import { errorMessage } from '../lib/utils';
 import { groupNeedsApproval } from '../lib/groupApproval';
 import { groupSubscriberCount, publishGroupCatalog } from '../lib/groupSubscriptions';
-import { useTeacherTokens } from '../lib/tokens';
 import TokenPaymentCard from '../components/TokenPaymentCard';
 import TeacherSyllabusPanel from '../components/TeacherSyllabusPanel';
 
@@ -41,7 +40,6 @@ export default function TeacherCabinet() {
   const { t } = useLocale();
   const navigate = useNavigate();
   const location = useLocation();
-  const tokens = useTeacherTokens(user);
   const [groups, setGroups] = useState([]);
   const [ask, setAsk] = useState(null);
   const askConfirm = (text, note) => new Promise((resolve) => setAsk({ text, note, resolve }));
@@ -70,7 +68,7 @@ export default function TeacherCabinet() {
   const [periodUser, setPeriodUser] = useState(user);
   const [subjectLocked, setSubjectLocked] = useState(true);
   const [subjectDraft, setSubjectDraft] = useState('');
-  const [tab, setTab] = useState(location.hash === '#odenis' ? 'profile' : 'groups');
+  const [tab, setTab] = useState(location.hash === '#odenis' ? 'profile' : 'syllabus');
   const canChangeSubject = localDb.canChangeTeacherSubject(user?.id, user?.email);
 
   const load = async () => {
@@ -275,10 +273,10 @@ export default function TeacherCabinet() {
     [groups, user?.id],
   );
 
-  const initial = String(user?.fullName || user?.email || 'M').trim().charAt(0).toUpperCase();
+  const initial = twoInitials(user?.fullName || user?.email);
 
   return (
-    <AppShell title="Müəllim kabineti">
+    <AppShell title="Müəllim kabineti" tone="paper">
       <ConfirmDialog
         open={Boolean(ask)}
         text={ask?.text}
@@ -287,38 +285,25 @@ export default function TeacherCabinet() {
         onConfirm={() => { ask?.resolve(true); setAsk(null); }}
       />
 
-      <div className="desk-page space-y-4 text-white">
-      <section className="rounded-[28px] bg-[#171a22] p-4 ring-1 ring-white/[0.06] min-[768px]:flex min-[768px]:items-center min-[768px]:justify-between min-[768px]:gap-6 min-[768px]:p-6">
-        <div className="flex items-center gap-3 min-[768px]:min-w-0">
-          <span className="grid h-14 w-14 place-items-center rounded-full text-lg font-black text-[#9d93ff] ring-2 ring-[#7c6aff] min-[768px]:h-16 min-[768px]:w-16 min-[768px]:text-xl">
-            {initial}
-          </span>
-          <div className="min-w-0">
-            <p className="truncate text-lg font-black min-[768px]:text-2xl">{user?.fullName || user?.email}</p>
-            <p className="mt-0.5 truncate text-sm font-semibold text-white/45">
-              {[profile.teachingSubject, profile.position].filter(Boolean).join(' · ') || 'Müəllim'}
-            </p>
-          </div>
+      <section className="cb-profile">
+        <span className="cb-avatar" aria-hidden="true">{initial}</span>
+        <div className="cb-who">
+          <p>{user?.fullName || user?.email}</p>
+          <small>Müəllim</small>
         </div>
-        <div className="mt-4 grid grid-cols-3 divide-x divide-white/[0.08] rounded-[18px] bg-[#12141a] py-3 text-center min-[768px]:mt-0 min-[768px]:min-w-[320px] min-[768px]:max-w-md min-[768px]:flex-1">
-          <div className="px-2">
-            <p className="text-[11px] font-semibold text-white/40">Jeton</p>
-            <p className="mt-1 inline-flex items-center gap-1 text-lg font-black tabular-nums text-[#f0b429]">
-              <Club size={14} fill="currentColor" /> {tokens.unlimited ? '∞' : tokens.balance}
-            </p>
+        <div className="cb-stats">
+          <div>
+            <span>Abunəçilər</span>
+            <strong>{totalSubscribers}</strong>
           </div>
-          <div className="px-2">
-            <p className="text-[11px] font-semibold text-white/40">Abunəçilər</p>
-            <p className="mt-1 text-lg font-black tabular-nums">{totalSubscribers}</p>
-          </div>
-          <div className="px-2">
-            <p className="text-[11px] font-semibold text-white/40">Qruplar</p>
-            <p className="mt-1 text-lg font-black tabular-nums">{groups.length}</p>
+          <div>
+            <span>Qruplar</span>
+            <strong>{groups.length}</strong>
           </div>
         </div>
       </section>
 
-      <div className="desk-tabs flex rounded-full bg-[#171a22] p-1 ring-1 ring-white/[0.06]">
+      <div className="ns-tabs cb-tabs" role="tablist">
         {[
           ['syllabus', 'Sillabus'],
           ['groups', 'Qruplar'],
@@ -327,10 +312,9 @@ export default function TeacherCabinet() {
           <button
             key={id}
             type="button"
+            role="tab"
+            aria-selected={tab === id}
             onClick={() => setTab(id)}
-            className={`min-h-11 flex-1 rounded-full px-2 text-sm font-extrabold ${
-              tab === id ? 'bg-[#7c6aff] text-white' : 'text-white/40'
-            }`}
           >
             {label}
           </button>
@@ -340,159 +324,124 @@ export default function TeacherCabinet() {
       {tab === 'syllabus' ? <TeacherSyllabusPanel /> : null}
 
       {tab === 'groups' ? (
-        <section>
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 className="text-lg font-black">Qruplar və tələbələr</h2>
-            <span className="rounded-full bg-[#171a22] px-3 py-1 text-xs font-extrabold text-white/50 ring-1 ring-white/[0.06]">
-              Ümumi abunə: {totalSubscribers}
-            </span>
+        <section className="cb-block">
+          <div className="cb-head">
+            <h2>Qruplar və tələbələr</h2>
+            <span className="cb-badge">Ümumi abunə: {totalSubscribers}</span>
           </div>
           {groups.length === 0 ? (
-            <div className="rounded-[28px] bg-[#171a22] px-5 py-10 text-center ring-1 ring-white/[0.06]">
-              <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-white/[0.06] text-white/45">
-                <UserPlus size={26} />
-              </span>
-              <p className="mt-4 text-lg font-black">Qrup yoxdur</p>
-              <p className="mt-2 text-sm font-semibold text-white/45">
-                Dərs cədvəli və tələbə siyahısı üçün qrup əlavə edin.
-              </p>
-              <button
-                type="button"
-                onClick={() => { setError(''); setOpen(true); }}
-                className="mt-5 inline-flex min-h-12 items-center justify-center rounded-full bg-[#7c6aff] px-8 text-sm font-extrabold"
-              >
+            <div className="ns-empty">
+              <span className="ns-ring"><UserPlus size={32} /></span>
+              <h3>Qrup yoxdur</h3>
+              <p>Dərs cədvəli və tələbə siyahısı üçün qrup əlavə edin.</p>
+              <button type="button" className="cb-create" onClick={() => { setError(''); setOpen(true); }}>
                 Qrup yarat
               </button>
             </div>
           ) : (
-            <div className="space-y-3">
-              <button
-                type="button"
-                onClick={() => { setError(''); setOpen(true); }}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#7c6aff] px-4 text-sm font-extrabold"
-              >
+            <>
+              <button type="button" className="cb-create cb-create-inline" onClick={() => { setError(''); setOpen(true); }}>
                 <Plus size={16} /> Qrup yarat
               </button>
-              <div className="grid gap-3 min-[768px]:grid-cols-2 min-[1100px]:grid-cols-3">
-              {groups.map((g) => {
-                const count = g.studentCount || students.filter((s) => inGroup(s, g)).length;
-                const subs = groupSubscriberCount({
-                  id: g.id,
-                  groupId: g.id,
-                  name: g.name || g.number,
-                  inviteCode: groupInviteSlug(g),
-                  teacherId: user?.id,
-                });
-                return (
-                  <article
-                    key={g.id}
-                    onClick={() => navigate(`/teacher/groups/${g.id}`)}
-                    className="cursor-pointer rounded-[24px] bg-[#171a22] p-4 ring-1 ring-white/[0.06]"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <h3 className="font-black">{g.number || g.name}</h3>
+              <ul className="ns-rows">
+                {groups.map((g, index) => {
+                  const count = g.studentCount || students.filter((s) => inGroup(s, g)).length;
+                  const subs = groupSubscriberCount({
+                    id: g.id,
+                    groupId: g.id,
+                    name: g.name || g.number,
+                    inviteCode: groupInviteSlug(g),
+                    teacherId: user?.id,
+                  });
+                  return (
+                    <li key={g.id} className="ns-row cb-grow">
+                      <button type="button" className="cb-gmain" onClick={() => navigate(`/teacher/groups/${g.id}`)}>
+                        <span className="ns-av" aria-hidden="true">{g.number || index + 1}</span>
+                        <span className="ns-who">
+                          <strong>{g.name || g.number}</strong>
+                          <small>
+                            Qrup №{g.number || g.name} · {count} tələbə · {subs} abunə · {groupNeedsApproval(g) ? 'İcazə lazımdır' : 'İcazəsiz'}
+                          </small>
+                        </span>
+                      </button>
                       <button
                         type="button"
-                        className="grid h-8 w-8 place-items-center rounded-full text-[#fb7185]"
+                        className="cb-del"
                         disabled={deletingId === g.id}
                         onClick={(e) => removeGroup(g, e)}
                         aria-label="Sil"
                       >
-                        <Trash2 size={15} />
+                        <Trash2 size={16} />
                       </button>
-                    </div>
-                    <p className="mt-1 text-sm font-semibold text-white/45">
-                      {count} tələbə · {subs} abunə · {groupNeedsApproval(g) ? 'İcazə lazımdır' : 'İcazəsiz'}
-                    </p>
-                  </article>
-                );
-              })}
-              </div>
-            </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
           )}
         </section>
       ) : null}
 
       {tab === 'profile' ? (
-        <section className="desk-split">
-          <div>
-          <TokenPaymentCard user={periodUser || user} />
-          <button
-            type="button"
-            onClick={toggle}
-            className="mt-3 flex min-h-14 w-full items-center gap-3 rounded-[18px] bg-[#171a22] px-4 text-left ring-1 ring-white/8"
-          >
-            <Moon size={18} className="text-[#9d8cff]" />
-            <span className="flex-1 font-extrabold">{dark ? t('common.darkTheme') : t('common.lightTheme')}</span>
-            <span className={`relative h-7 w-12 rounded-full ${dark ? 'bg-[#6d5efc]' : 'bg-white/20'}`}>
-              <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white transition ${dark ? 'right-0.5' : 'left-0.5'}`} />
-            </span>
-          </button>
-          <div className="mt-3 flex min-h-14 w-full items-center gap-3 rounded-[18px] bg-[#171a22] px-4 ring-1 ring-white/8">
-            <span className="flex-1 font-extrabold">{t('account.language')}</span>
-            <LanguageSwitch />
-          </div>
-          </div>
-          <div>
-          <h2 className="text-lg font-black">Şəxsi məlumatlar</h2>
-          <p className="mt-1 text-sm font-semibold text-white/45">Konum (yer) hesabınızda qeyd olunmalıdır.</p>
-          {driveFolderUrl ? (
-            <p className="mt-3 text-sm">
-              Drive qovluğu:{' '}
-              <a className="font-extrabold text-[#9d93ff] underline" href={driveFolderUrl} target="_blank" rel="noreferrer">
-                qovluğu aç
-              </a>
-            </p>
-          ) : null}
-          <form onSubmit={saveProfile} className="mt-4 space-y-4">
-            <div className="grid grid-cols-2 gap-3">
-              <Input label="Ad" value={profile.firstName} onChange={(e) => setProfile({ ...profile, firstName: e.target.value })} required className="border-white/5 bg-[#12141a]" />
-              <Input label="Soyad" value={profile.lastName} onChange={(e) => setProfile({ ...profile, lastName: e.target.value })} required className="border-white/5 bg-[#12141a]" />
-            </div>
-            <Input label="Konum" value={profile.position} onChange={(e) => setProfile({ ...profile, position: e.target.value })} required placeholder="məs. Bakı, Nəsimi" className="border-white/5 bg-[#12141a]" />
-            <div className="space-y-2">
+        <section className="cb-block">
+          <div className="cb-form">
+            <h2>Şəxsi məlumatlar</h2>
+            <p className="cb-sub">Konum (yer) hesabınızda qeyd olunmalıdır.</p>
+            {driveFolderUrl ? (
+              <p className="cb-drive">
+                Drive qovluğu:{' '}
+                <a href={driveFolderUrl} target="_blank" rel="noreferrer">qovluğu aç</a>
+              </p>
+            ) : null}
+            <form onSubmit={saveProfile}>
+              <div className="cb-grid">
+                <label className="cb-field">
+                  <span>Ad</span>
+                  <input value={profile.firstName} onChange={(e) => setProfile({ ...profile, firstName: e.target.value })} required />
+                </label>
+                <label className="cb-field">
+                  <span>Soyad</span>
+                  <input value={profile.lastName} onChange={(e) => setProfile({ ...profile, lastName: e.target.value })} required />
+                </label>
+              </div>
+              <label className="cb-field">
+                <span>Konum</span>
+                <input value={profile.position} onChange={(e) => setProfile({ ...profile, position: e.target.value })} required placeholder="məs. Bakı, Nəsimi" />
+              </label>
               {subjectLocked ? (
-                <>
-                  <p className="text-sm font-semibold">Fənn</p>
-                  <div className="flex h-[52px] items-center gap-2 rounded-[14px] border border-white/5 bg-[#12141a] px-3.5">
-                    <Lock size={15} className="shrink-0 text-white/35" />
-                    <span className="min-w-0 flex-1 truncate font-semibold">{profile.teachingSubject || '—'}</span>
-                    <span className="shrink-0 text-xs font-semibold text-white/35">qeydiyyatdan</span>
+                <div className="cb-subject">
+                  <span>Fənn</span>
+                  <div className="cb-lock">
+                    <Lock size={15} />
+                    <strong>{profile.teachingSubject || '—'}</strong>
+                    <em>qeydiyyatdan</em>
                   </div>
-                  <p className="text-xs font-semibold text-white/40">
+                  <p>
                     {canChangeSubject
                       ? 'Qeydiyyatda seçilib. Dəyişmək üçün yalnız 1 şansınız var.'
                       : 'Fənn artıq bir dəfə dəyişilib — daha dəyişmək olmur.'}
                   </p>
                   {canChangeSubject ? (
-                    <button
-                      type="button"
-                      onClick={requestSubjectChange}
-                      className="min-h-11 rounded-full bg-[#171a22] px-4 text-sm font-extrabold ring-1 ring-white/10"
-                    >
+                    <button type="button" className="cb-outline" onClick={requestSubjectChange}>
                       Fənni dəyiş (1 şans)
                     </button>
                   ) : null}
-                </>
+                </div>
               ) : (
-                <>
-                  <Select
-                    label="Yeni fənn"
-                    value={subjectDraft}
-                    onChange={(e) => setSubjectDraft(e.target.value)}
-                    required
-                  >
-                    <option value="">Fənni seçin</option>
-                    {PREFERENCE_OPTIONS.subjects.map((name) => (
-                      <option key={name} value={name}>{name}</option>
-                    ))}
-                  </Select>
-                  <p className="rounded-xl bg-[#f0b429]/12 px-3 py-2 text-xs font-bold text-[#f0b429]">
-                    Xəbərdarlıq: bu dəyişiklik sonuncu şansınızdır. Saxladıqdan sonra fənn kilidlənəcək.
-                  </p>
+                <div className="cb-subject">
+                  <label className="cb-field">
+                    <span>Yeni fənn</span>
+                    <select value={subjectDraft} onChange={(e) => setSubjectDraft(e.target.value)} required>
+                      <option value="">Fənni seçin</option>
+                      {PREFERENCE_OPTIONS.subjects.map((item) => (
+                        <option key={item} value={item}>{item}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <p className="cb-warn">Xəbərdarlıq: bu dəyişiklik sonuncu şansınızdır. Saxladıqdan sonra fənn kilidlənəcək.</p>
                   <button
                     type="button"
-                    className="text-sm font-extrabold text-white/50"
+                    className="cb-outline"
                     onClick={() => {
                       setSubjectDraft(profile.teachingSubject);
                       setSubjectLocked(true);
@@ -501,43 +450,54 @@ export default function TeacherCabinet() {
                   >
                     Ləğv et
                   </button>
-                </>
+                </div>
               )}
-            </div>
-            <Input label="Əlaqə nömrəsi" value={profile.phone} onChange={(e) => setProfile({ ...profile, phone: e.target.value })} placeholder="+994 …" className="border-white/5 bg-[#12141a]" />
-            <Textarea
-              label="Haqqında"
-              rows={4}
-              value={profile.bio}
-              onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
-              placeholder="Şagirdlər Müəllim tap səhifənizdə bunu oxuyacaq."
-              className="border-white/5 bg-[#12141a]"
-            />
-            <button
-              type="submit"
-              disabled={profileSaving}
-              className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-[#7c6aff] text-sm font-extrabold disabled:opacity-50 min-[768px]:w-auto min-[768px]:px-8"
-            >
-              {profileSaving ? 'Saxlanılır...' : 'Məlumatı saxla'}
-            </button>
-            {profileMsg ? <p className="text-sm font-semibold text-[#b4abff]">{profileMsg}</p> : null}
-          </form>
+              <label className="cb-field">
+                <span>Əlaqə nömrəsi</span>
+                <input value={profile.phone} onChange={(e) => setProfile({ ...profile, phone: e.target.value })} placeholder="+994 …" />
+              </label>
+              <label className="cb-field">
+                <span>Haqqında</span>
+                <textarea
+                  rows={4}
+                  value={profile.bio}
+                  onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
+                  placeholder="Şagirdlər Müəllim tap səhifənizdə bunu oxuyacaq."
+                />
+              </label>
+              <button type="submit" className="cb-save" disabled={profileSaving}>
+                {profileSaving ? 'Saxlanılır...' : 'Yadda saxla'}
+              </button>
+              {profileMsg ? <p className="cb-msg">{profileMsg}</p> : null}
+            </form>
+          </div>
+          <div className="cb-pay">
+            <TokenPaymentCard user={periodUser || user} />
+          </div>
+          <button type="button" className="cb-theme" onClick={toggle}>
+            <Moon size={18} />
+            <span>{dark ? t('common.darkTheme') : t('common.lightTheme')}</span>
+            <i className={dark ? 'on' : ''} aria-hidden="true" />
+          </button>
+          <div className="cb-lang">
+            <span>{t('account.language')}</span>
+            <LanguageSwitch />
+          </div>
           <button
             type="button"
+            className="cb-logout"
             onClick={() => {
               logout();
               navigate(user?.practice ? '/' : '/login');
             }}
-            className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-extrabold text-[#fb7185] ring-1 ring-[#fb7185]/50"
           >
             <LogOut size={16} /> Hesabdan çıx
           </button>
-          </div>
         </section>
       ) : null}
 
-      {error && !open ? <p className="text-sm font-semibold text-[#fb7185]">{error}</p> : null}
-      {loading ? <p className="text-sm text-white/40">Yüklənir...</p> : null}
+      {error && !open ? <p className="cb-error">{error}</p> : null}
+      {loading ? <p className="cb-sub">Yüklənir...</p> : null}
 
       <Modal open={open} title="Yeni qrup" onClose={closeModal}>
         <form onSubmit={handleCreate} className="space-y-4">
@@ -551,13 +511,13 @@ export default function TeacherCabinet() {
             placeholder={'Bazar ertəsi 15:00\nÇərşənbə 17:00'}
           />
           <div>
-            <p className="mb-2 text-sm font-medium text-white/70">Şagird qeydiyyatı</p>
+            <p className="mb-2 text-sm font-semibold text-[#111]">Şagird qeydiyyatı</p>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <button
                 type="button"
                 onClick={() => setNeedsApproval(true)}
                 className={`rounded-full px-3 py-2.5 text-left text-sm font-extrabold ${
-                  needsApproval ? 'bg-[#7c6aff] text-white' : 'bg-[#12141a] text-white/50'
+                  needsApproval ? 'bg-[#a51c30] text-white' : 'bg-[#f4f4f4] text-[#5f5f5f]'
                 }`}
               >
                 İcazəm lazımdır
@@ -566,13 +526,13 @@ export default function TeacherCabinet() {
                 type="button"
                 onClick={() => setNeedsApproval(false)}
                 className={`rounded-full px-3 py-2.5 text-left text-sm font-extrabold ${
-                  needsApproval ? 'bg-[#12141a] text-white/50' : 'bg-[#7c6aff] text-white'
+                  needsApproval ? 'bg-[#f4f4f4] text-[#5f5f5f]' : 'bg-[#a51c30] text-white'
                 }`}
               >
                 İcazə lazım deyil
               </button>
             </div>
-            <p className="mt-2 text-xs text-white/40">
+            <p className="mt-2 text-xs text-[#5f5f5f]">
               {needsApproval
                 ? 'Şagird qeydiyyatdan sonra «Yeni şagirdlər»də siz «Giriş ver» basandan sonra daxil olur.'
                 : 'Ümumi qrup kimi: şagird qeydiyyatdan sonra icazə gözləmədən daxil ola bilər.'}
@@ -583,15 +543,20 @@ export default function TeacherCabinet() {
             <Button variant="secondary" disabled={saving} onClick={closeModal}>
               Ləğv et
             </Button>
-            <Button type="submit" className="!bg-[#7c6aff] !bg-none" disabled={saving}>{saving ? 'Saxlanılır...' : 'Yarat'}</Button>
+            <Button type="submit" className="!bg-[#a51c30] !bg-none !text-white" disabled={saving}>{saving ? 'Saxlanılır...' : 'Yarat'}</Button>
           </div>
         </form>
       </Modal>
-      </div>
     </AppShell>
   );
 }
 
 function findLocalDuplicate(groups, payload) {
   return groups.some((g) => groupsShareName(g, payload));
+}
+
+function twoInitials(name) {
+  const parts = String(name || 'M').trim().split(/\s+/).filter(Boolean);
+  const letters = parts.slice(0, 2).map((part) => part.charAt(0)).join('');
+  return (letters || 'M').toLocaleUpperCase('az');
 }

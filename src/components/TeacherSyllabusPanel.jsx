@@ -25,66 +25,49 @@ export default function TeacherSyllabusPanel() {
 
   if (!subject) {
     return (
-      <section>
-        <h2 className="text-lg font-black">Sillabus</h2>
-        <p className="mt-2 text-sm font-semibold text-white/45">Fənn qeydiyyatda seçiləndən sonra sillabus burada açılır.</p>
+      <section className="cb-block">
+        <h2>Sillabus</h2>
+        <p className="cb-sub">Fənn qeydiyyatda seçiləndən sonra sillabus burada açılır.</p>
       </section>
     );
   }
 
   return (
-    <section>
-      <div className="flex items-start justify-between gap-3">
-        <h2 className="text-lg font-black">Sillabus · {subject}</h2>
-        <p className="shrink-0 text-sm font-semibold text-white/40">{state.done} / {state.total}</p>
+    <section className="cb-block">
+      <div className="cb-head">
+        <h2>Sillabus · {subject}</h2>
+        <span className="cb-count">{state.done} / {state.total}</span>
       </div>
-      <p className="mt-2 text-sm font-semibold text-white/45">{state.done}/{state.total} mövzuda sınaq paylaşılıb</p>
+      <p className="cb-sub">{state.done}/{state.total} mövzuda sınaq paylaşılıb</p>
       {state.current ? (
-        <p className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-white/70">
-          <MapPin size={15} className="text-[#9d93ff]" />
-          Hazırda: <span className="font-extrabold text-white">{state.current.title}</span>
+        <p className="cb-now">
+          <MapPin size={15} />
+          Hazırda: <strong>{state.current.title}</strong>
         </p>
       ) : (
-        <p className="mt-3 text-sm font-semibold text-white/45">Hələ mövzu paylaşılmayıb.</p>
+        <p className="cb-sub">Hələ mövzu paylaşılmayıb.</p>
       )}
-      <ul className="mt-4 space-y-1">
+      <ul className="cb-topics">
         {state.topics.map((topic) => {
           const here = state.current?.id === topic.id;
+          const shared = topic.exams.length > 0;
           return (
-            <li key={topic.id}>
-              <div
-                className={`flex items-center gap-3 rounded-[18px] px-3 py-3 ${
-                  here ? 'bg-[linear-gradient(90deg,#6d5efc,#7c6aff)]' : ''
-                }`}
-              >
-                <span
-                  className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-black ${
-                    here ? 'bg-white/20 text-white' : 'text-white/35'
-                  }`}
-                >
-                  {topic.order}
-                </span>
-                <p className="min-w-0 flex-1 truncate font-extrabold">{topic.title}</p>
-                <span className={`shrink-0 text-xs font-extrabold ${here ? 'text-white/80' : 'text-white/35'}`}>
-                  {topic.exams.length ? `${topic.exams.length} imtahan` : 'Boş'}
-                </span>
+            <li key={topic.id} className={here ? 'here' : ''}>
+              <div className="cb-topic">
+                <span>{topic.order}</span>
+                <p>{topic.title}</p>
+                <em className={shared ? 'ok' : ''}>{shared ? 'Paylaşılıb' : 'Boş'}</em>
               </div>
-              {topic.exams.length ? (
-                <ul className="mt-1 space-y-1 pl-12 text-sm">
+              {shared ? (
+                <ul className="cb-exams">
                   {topic.exams.map((exam) => (
                     <li key={exam.id}>
-                      <button
-                        type="button"
-                        className="text-left font-semibold text-[#9d93ff] underline"
-                        onClick={() => navigate(`/teacher/exams/${exam.id}`)}
-                      >
+                      <button type="button" onClick={() => navigate(`/teacher/exams/${exam.id}`)}>
                         {exam.title}
                       </button>
-                      <span className="ml-2 text-xs text-white/35">
-                        {isMixedSyllabusExam(exam) || examAudience(exam) === 'students'
-                          ? 'öz tələbələr'
-                          : 'hamı'}
-                      </span>
+                      <small>
+                        {isMixedSyllabusExam(exam) || examAudience(exam) === 'students' ? 'öz tələbələr' : 'hamı'}
+                      </small>
                     </li>
                   ))}
                 </ul>
@@ -93,9 +76,7 @@ export default function TeacherSyllabusPanel() {
           );
         })}
       </ul>
-      {!state.topics.length ? (
-        <p className="mt-3 text-sm font-semibold text-white/40">Sillabus mövzusu yoxdur.</p>
-      ) : null}
+      {!state.topics.length ? <p className="cb-sub">Sillabus mövzusu yoxdur.</p> : null}
     </section>
   );
 }

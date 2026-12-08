@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowDown,
   ArrowLeft,
@@ -12,7 +12,7 @@ import {
   Unlock,
 } from 'lucide-react';
 import AppShell from '../components/AppShell';
-import BrandLogo from '../components/BrandLogo';
+import Header from '../components/home/Header';
 import ExamCard from '../components/ExamCard';
 import { EmptyState, Skeleton } from '../components/ui';
 import { AuthContext } from '../context/AuthContext';
@@ -149,9 +149,10 @@ export default function BrowseTeachers({ embedded = false }) {
   const { id } = useParams();
   const { user } = useContext(AuthContext);
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const [teachers, setTeachers] = useState([]);
   const [exams, setExams] = useState([]);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(() => params.get('q') || '');
   const [region, setRegion] = useState('all');
   const [subject, setSubject] = useState('all');
   const [sortBy, setSortBy] = useState('rank');
@@ -181,6 +182,11 @@ export default function BrowseTeachers({ embedded = false }) {
   useEffect(() => {
     load();
   }, [user?.id, id]);
+
+  useEffect(() => {
+    const next = params.get('q');
+    if (next) setQuery(next);
+  }, [params]);
 
   useEffect(() => {
     setSavedIds(localDb.getSavedExams(user?.id).map((exam) => String(exam.id)));
@@ -472,23 +478,19 @@ export default function BrowseTeachers({ embedded = false }) {
   }
 
   return (
-    <div className="min-h-screen bg-[#0f1117] text-white">
-      <div className="mx-auto max-w-[520px] px-4 pb-16 pt-3 min-[768px]:max-w-[720px] min-[1100px]:max-w-[960px]">
-        <div className="mb-5 flex items-center gap-3">
+    <div className="epn-page min-h-screen bg-[#0f1117] text-white">
+      <Header />
+      <div className="mx-auto max-w-[520px] px-4 pb-16 pt-4 min-[768px]:max-w-[720px] min-[1100px]:max-w-[960px]">
+        {id ? (
           <button
             type="button"
             aria-label="Geri"
-            onClick={() => {
-              if (id) navigate(listPath);
-              else if (window.history.length > 1) navigate(-1);
-              else navigate('/');
-            }}
-            className="grid h-11 w-11 place-items-center rounded-full bg-[#171a22] text-white"
+            onClick={() => navigate(listPath)}
+            className="mb-5 grid h-11 w-11 place-items-center rounded-full bg-[#171a22] text-white"
           >
             <ArrowLeft size={18} />
           </button>
-          <BrandLogo size={34} nameClassName="text-white" />
-        </div>
+        ) : null}
         {body}
       </div>
     </div>

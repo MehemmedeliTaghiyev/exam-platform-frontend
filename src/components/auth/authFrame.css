@@ -1,0 +1,309 @@
+.af-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  color: #1a1a1a;
+  font-family: Outfit, Manrope, system-ui, sans-serif;
+}
+
+.af-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 26px 40px 10px;
+}
+
+.af-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #111;
+}
+
+.af-name {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1.15;
+}
+
+.af-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px 28px;
+}
+
+.af-nav a {
+  color: #222;
+  font-size: 17px;
+}
+
+.af-nav a:hover {
+  text-decoration: underline;
+}
+
+.af-main {
+  width: min(820px, calc(100% - 48px));
+  margin: 28px auto 48px;
+  flex: 1;
+}
+
+.af-main h1 {
+  margin: 0 0 28px;
+  font-family: Fraunces, Georgia, "Times New Roman", serif;
+  font-size: clamp(44px, 6vw, 64px);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: #161616;
+}
+
+.af-lead {
+  margin: 0 0 28px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.af-note {
+  margin: 0 0 28px;
+  padding: 12px 16px;
+  border-left: 5px solid #7d9a38;
+  background: #e8f3c9;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.af-note a,
+.af-quiet a,
+.af-inline a {
+  color: #1d4f91;
+  text-decoration: underline;
+}
+
+.af-error {
+  margin: -8px 0 20px;
+  color: #9d1c2e;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: pre-line;
+}
+
+.af-row {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.af-row > label,
+.af-row > span {
+  font-size: 15px;
+  color: #222;
+}
+
+.af-control {
+  min-width: 0;
+}
+
+.af-page input:not([type="checkbox"]):not([type="radio"]),
+.af-page select {
+  width: min(320px, 100%);
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid #c8c8c8;
+  border-radius: 0;
+  background: #f3f3f3;
+  color: #111;
+  font: inherit;
+  font-size: 15px;
+}
+
+.af-page input:not([type="checkbox"]):not([type="radio"]):focus,
+.af-page select:focus {
+  outline: none;
+  border: 2px solid #2f6fed;
+  background: #fff;
+  padding: 0 9px;
+}
+
+.af-page select {
+  width: min(460px, 100%);
+}
+
+.af-page input:disabled,
+.af-page select:disabled {
+  color: #666;
+}
+
+.af-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 18px;
+}
+
+.af-pass {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
+
+.af-pass input {
+  padding-right: 64px;
+}
+
+.af-pass button {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  border: 0;
+  background: none;
+  color: #1d4f91;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.af-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.af-checks label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.af-hint {
+  margin: 6px 0 0;
+  max-width: 420px;
+  color: #5c5c5c;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.af-actions {
+  margin: 18px 0 0 208px;
+}
+
+.af-btn {
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 0;
+  background: #1a1a1a;
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.af-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.af-quiet {
+  margin: 22px 0 0 208px;
+  font-size: 14px;
+}
+
+.af-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.af-choices label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 15px;
+}
+
+.af-back {
+  display: inline-block;
+  margin-bottom: 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #1d4f91;
+  font: inherit;
+  font-size: 14px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.af-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-top: auto;
+  padding: 16px 28px 20px;
+  border-top: 1px solid #e6e6e6;
+  color: #444;
+  font-size: 13px;
+}
+
+.af-foot p {
+  margin: 0;
+}
+
+.af-foot nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.af-foot a {
+  color: #333;
+}
+
+.af-foot a:hover,
+.af-nav a:hover,
+.af-back:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 720px) {
+  .af-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 20px 16px 0;
+  }
+
+  .af-main {
+    width: min(100% - 32px, 820px);
+    margin-top: 36px;
+  }
+
+  .af-row,
+  .af-actions,
+  .af-quiet {
+    grid-template-columns: 1fr;
+    margin-left: 0;
+  }
+
+  .af-actions,
+  .af-quiet {
+    margin-left: 0;
+  }
+
+  .af-foot {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}

@@ -3,13 +3,15 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import Header from '../components/home/Header';
 import Hero from '../components/home/Hero';
-import CtaBand from '../components/home/CtaBand';
+import ProgramGrid from '../components/home/ProgramGrid';
+import Distinctive from '../components/home/Distinctive';
 import Footer from '../components/home/Footer';
 import '../components/home/home.css';
+import '../components/home/homeLanding.css';
 import { scrollToHash } from '../lib/scrollToHash';
 
 export default function Home() {
-  const { enterPractice, user } = useContext(AuthContext);
+  const { user } = useContext(AuthContext);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -19,21 +21,11 @@ export default function Home() {
     scrollToHash(id);
   }, [location.hash, location.pathname]);
 
-  const practiceStudent = () => {
-    enterPractice('Student');
-    navigate('/student');
-  };
-
-  const practiceTeacher = () => {
-    enterPractice('Teacher');
-    navigate('/teacher');
-  };
-
   const real = user && !user.practice;
   const continueTo = user?.role === 'Teacher' ? '/teacher' : user?.role === 'Student' ? '/student' : null;
 
   return (
-    <div className="home-page">
+    <div className="home-page home-landing">
       <Header overlay />
       {real && continueTo ? (
         <div className="mx-auto max-w-[1120px] px-5 pt-6">
@@ -47,8 +39,9 @@ export default function Home() {
         </div>
       ) : null}
       <main>
-        <Hero onPractice={practiceStudent} onTeacherPractice={practiceTeacher} />
-        <CtaBand />
+        <Hero />
+        <ProgramGrid />
+        <Distinctive />
       </main>
       <Footer />
     </div>

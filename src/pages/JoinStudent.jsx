@@ -1,8 +1,7 @@
 import { useContext, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
-import Header from '../components/home/Header';
-import { Button, FormError, Input, Select } from '../components/ui';
+import AuthFrame, { AuthRow } from '../components/auth/AuthFrame';
 import { AZERBAIJAN_UNIVERSITIES, universityById } from '../lib/azerbaijanUniversities';
 import { fetchGroupInvite, registerStudentInvite } from '../lib/examApi';
 import { errorMessage } from '../lib/utils';
@@ -11,7 +10,6 @@ import { groupNeedsApproval } from '../lib/groupApproval';
 import { buildStudentEmail, STUDENT_EMAIL_HINT, STUDENT_EMAIL_RE } from '../lib/studentEmail';
 import { localDb } from '../lib/localDb';
 import { subscribeToGroup } from '../lib/groupSubscriptions';
-import '../components/home/home.css';
 
 function subscriptionFromInvite({ inviteCode, preview, namedGroup, publicGroup }) {
   const numeric = String(inviteCode || '').replace(/^g/i, '');
@@ -202,136 +200,108 @@ export default function JoinStudent() {
 
   if (user && !user.practice && user.role === 'Student') {
     return (
-      <div className="home-page flex min-h-screen items-center justify-center px-4 py-10">
-        <div className="w-full max-w-lg rounded-2xl border border-[var(--hp-line)] bg-[var(--hp-card)] p-8 text-center text-[var(--hp-text)] shadow-[0_8px_30px_rgba(15,23,42,0.06)]">
-          <p className="text-lg font-extrabold">Qrupa abunə olunur...</p>
-          <p className="mt-2 text-sm text-[var(--hp-muted)]">{preview?.groupName || 'Qrup'} Abunələr siyahınıza əlavə edilir.</p>
-        </div>
-      </div>
+      <AuthFrame>
+        <h1>Qeydiyyat</h1>
+        <p className="af-lead">{preview?.groupName || 'Qrup'} abunələr siyahınıza əlavə edilir.</p>
+      </AuthFrame>
     );
   }
 
   return (
-    <div className="home-page min-h-screen">
-      <Header hideAuth />
-      <div className="mx-auto w-full max-w-lg px-4 py-8">
-        <div className="rounded-2xl border border-[var(--hp-line)] bg-[var(--hp-card)] p-8 shadow-[0_8px_30px_rgba(15,23,42,0.06)]">
-          <p className="mb-4">
-            <Link to="/register" className="text-sm font-extrabold text-[var(--hp-accent)] underline decoration-2 underline-offset-4">
-              ← Geri
-            </Link>
+    <AuthFrame>
+      <Link to="/register" className="af-back">Geri</Link>
+      {loading ? (
+        <p className="af-lead">Link yoxlanılır...</p>
+      ) : done ? (
+        <>
+          <h1>Qeydiyyat</h1>
+          <p className="af-lead">
+            {done.message
+              || (openJoin
+                ? 'Qrupa yazıldınız. E-poçt və şifrə ilə daxil ola bilərsiniz.'
+                : 'Müəllim «Yeni şagirdlər»də icazə verdikdən sonra e-poçt və şifrə ilə daxil ola bilərsiniz. Şifrəni yadda saxlayın.')}
           </p>
-          {loading ? (
-            <p className="text-sm text-gray-500">Link yoxlanılır...</p>
-          ) : done ? (
-            <>
-              <h1 className="text-2xl font-bold">Qeydiyyat göndərildi</h1>
-              <p className="mt-3 text-sm text-gray-500">
-                {done.message
-                  || (openJoin
-                    ? 'Qrupa yazıldınız. E-poçt və şifrə ilə daxil ola bilərsiniz.'
-                    : 'Müəllim «Yeni şagirdlər»də icazə verdikdən sonra e-poçt və şifrə ilə daxil ola bilərsiniz. Şifrəni yadda saxlayın.')}
+          <p className="af-hint">{done.email}</p>
+          <p className="af-quiet"><Link to="/login">Daxil olun</Link></p>
+        </>
+      ) : !preview ? (
+        <>
+          <h1>Qeydiyyat</h1>
+          <p className="af-error">{error || 'Link etibarsızdır.'}</p>
+        </>
+      ) : (
+        <>
+          <h1>Qeydiyyat</h1>
+          <p className="af-lead">
+            {publicGroup
+              ? 'Şagird hesabı üçün aşağıdakı məlumatları yazın. E-poçt ad.soyad_ataadi@gmail.com olur.'
+              : openJoin
+                ? 'Şagird hesabı üçün aşağıdakı məlumatları yazın. Bu qrupda müəllimin icazəsi tələb olunmur.'
+                : 'Şagird hesabı üçün aşağıdakı məlumatları yazın. Yeni şagird yalnız bu müəllimin hesabına düşür.'}
+          </p>
+          {error ? <p className="af-error">{error}</p> : null}
+          <form onSubmit={submit} noValidate>
+            <AuthRow label="Qrup" htmlFor="s-group">
+              <input id="s-group" value={preview.groupName} readOnly disabled />
+            </AuthRow>
+            <AuthRow label="Ad" htmlFor="s-first">
+              <input id="s-first" name="firstName" required value={form.firstName} onChange={onChange} />
+            </AuthRow>
+            <AuthRow label="Soyad" htmlFor="s-last">
+              <input id="s-last" name="lastName" required value={form.lastName} onChange={onChange} />
+            </AuthRow>
+            <AuthRow label="Ata adı" htmlFor="s-father">
+              <input id="s-father" name="fatherName" required value={form.fatherName} onChange={onChange} />
+            </AuthRow>
+            <AuthRow label="WhatsApp" htmlFor="s-phone">
+              <input id="s-phone" name="phone" required value={form.phone} onChange={onChange} placeholder="0501234567" />
+              <p className="af-hint">İmtahan bitəndə ətraflı nəticə bu nömrəyə açılır.</p>
+            </AuthRow>
+            <AuthRow label="E-poçt" htmlFor="s-email">
+              <input
+                id="s-email"
+                type="text"
+                inputMode="email"
+                autoComplete="off"
+                name="email"
+                required
+                value={emailEdited ? form.email : suggestedEmail || form.email}
+                onChange={onChange}
+                placeholder={STUDENT_EMAIL_HINT}
+              />
+              <p className="af-hint">
+                {suggestedEmail
+                  ? `Giriş ünvanı: ${suggestedEmail}`
+                  : 'Ad, soyad və ata adı yazın. Ünvan belə yaranır: nigar.eliyeva_veli@gmail.com'}
               </p>
-              <p className="mt-2 text-sm font-medium">{done.email}</p>
-              <Link to="/login" className="mt-6 inline-block text-sm font-medium text-brand-600">
-                Giriş səhifəsinə keç
-              </Link>
-            </>
-          ) : !preview ? (
-            <>
-              <h1 className="text-2xl font-bold">Link etibarsızdır</h1>
-              <p className="mt-3 text-sm text-red-600">{error}</p>
-            </>
-          ) : (
-            <>
-              <h1 className="text-2xl font-bold text-[var(--hp-text)]">Şagird qeydiyyatı</h1>
-              <p className="mt-1 text-sm text-[var(--hp-muted)]">
-                {publicGroup
-                  ? 'Bu ümumi qrupdur. E-poçt ad.soyad_ataadi@gmail.com olur. Adi Gmail qəbul olunmur. Müəllimin icazəsi tələb olunmur.'
-                  : openJoin
-                    ? 'Bu qrupda müəllimin icazəsi tələb olunmur. Qeydiyyatdan sonra e-poçt və şifrə ilə daxil ola bilərsiniz.'
-                    : 'Qrup adı dəyişdirilə bilməz. Yeni şagird yalnız bu qrupu göndərən müəllimin hesabına düşür və icazədən sonra daxil olur. E-poçt ad.soyad_ataadi@gmail.com olmalıdır.'}
+            </AuthRow>
+            <AuthRow label="Universitet" htmlFor="s-uni">
+              <select id="s-uni" name="dreamUniversity" value={form.dreamUniversity} onChange={onChange}>
+                <option value="">Seçin</option>
+                {AZERBAIJAN_UNIVERSITIES.map((row) => (
+                  <option key={row.id} value={row.id}>{row.name}</option>
+                ))}
+              </select>
+            </AuthRow>
+            <AuthRow label="İxtisas" htmlFor="s-major">
+              <input id="s-major" name="dreamMajor" value={form.dreamMajor} onChange={onChange} />
+            </AuthRow>
+            <AuthRow label="Şifrə" htmlFor="s-pass">
+              <input id="s-pass" type="password" name="password" required minLength={4} value={form.password} onChange={onChange} />
+              <p className="af-hint">
+                {openJoin
+                  ? 'Şifrəni yadda saxlayın. Bu qrupda «Giriş ver» gözlənilmir.'
+                  : 'Şifrəni yadda saxlayın. Göndərdikdən sonra yalnız bu müəllimin «Yeni şagirdlər» siyahısına düşəcəksiniz.'}
               </p>
-              {error ? <div className="mt-4 sm:col-span-2"><FormError message={error} /></div> : null}
-              <form onSubmit={submit} noValidate className="mt-6 grid gap-4 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <Input label="Qrup" value={preview.groupName} readOnly disabled />
-                </div>
-                <Input label="Ad" name="firstName" required value={form.firstName} onChange={onChange} />
-                <Input label="Soyad" name="lastName" required value={form.lastName} onChange={onChange} />
-                <div className="sm:col-span-2">
-                  <Input label="Ata adı" name="fatherName" required value={form.fatherName} onChange={onChange} />
-                </div>
-                <div className="sm:col-span-2">
-                  <Input label="Valideynin WhatsApp nömrəsi" name="phone" required value={form.phone} onChange={onChange} placeholder="0501234567" />
-                  <p className="mt-1.5 text-xs text-[var(--hp-muted)]">İmtahan bitəndə ətraflı nəticə bu nömrəyə açılır.</p>
-                </div>
-                <div className="sm:col-span-2">
-                  <Input
-                    label={`E-poçt (${STUDENT_EMAIL_HINT})`}
-                    type="text"
-                    inputMode="email"
-                    autoComplete="off"
-                    name="email"
-                    required
-                    value={emailEdited ? form.email : suggestedEmail || form.email}
-                    onChange={onChange}
-                    placeholder={STUDENT_EMAIL_HINT}
-                  />
-                  <p className="mt-1.5 text-xs text-[var(--hp-muted)]">
-                    {suggestedEmail
-                      ? `Giriş ünvanı: ${suggestedEmail}`
-                      : 'Ad, soyad və ata adı yazın. Ünvan belə yaranır: nigar.eliyeva_veli@gmail.com'}
-                  </p>
-                </div>
-                <div className="sm:col-span-2">
-                  <Select
-                    label="Hədəflədiyin universitet"
-                    name="dreamUniversity"
-                    value={form.dreamUniversity}
-                    onChange={onChange}
-                  >
-                    <option value="">Azərbaycan universitetlərindən seç</option>
-                    {AZERBAIJAN_UNIVERSITIES.map((row) => (
-                      <option key={row.id} value={row.id}>{row.name}</option>
-                    ))}
-                  </Select>
-                </div>
-                <div className="sm:col-span-2">
-                  <Input
-                    label="İxtisas"
-                    name="dreamMajor"
-                    value={form.dreamMajor}
-                    onChange={onChange}
-                    placeholder="Arzu etdiyiniz ixtisas"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <Input
-                    label="Şifrə"
-                    type="password"
-                    name="password"
-                    required
-                    minLength={4}
-                    value={form.password}
-                    onChange={onChange}
-                  />
-                </div>
-                <p className="sm:col-span-2 text-xs text-[var(--hp-muted)]">
-                  {openJoin
-                    ? 'Şifrəni yadda saxlayın. Bu qrupda «Giriş ver» gözlənilmir.'
-                    : 'Şifrəni yadda saxlayın. Göndərdikdən sonra yalnız bu müəllimin «Yeni şagirdlər» siyahısına düşəcəksiniz.'}
-                </p>
-                <div className="sm:col-span-2">
-                  <Button type="submit" className="w-full" disabled={saving}>
-                    {saving ? 'Göndərilir...' : 'Təsdiq et və göndər'}
-                  </Button>
-                </div>
-              </form>
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+            </AuthRow>
+            <div className="af-actions">
+              <button type="submit" className="af-btn" disabled={saving}>
+                {saving ? 'Göndərilir...' : 'Davam et'}
+              </button>
+            </div>
+          </form>
+        </>
+      )}
+    </AuthFrame>
   );
 }

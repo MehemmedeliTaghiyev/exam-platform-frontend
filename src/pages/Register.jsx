@@ -1,9 +1,7 @@
 import { useContext, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { BookOpen, Info, Users } from 'lucide-react';
 import { AuthContext } from '../context/AuthContext';
-import { Button, FormError, Input, Select } from '../components/ui';
-import AuthShell from '../components/AuthShell';
+import AuthFrame, { AuthRow } from '../components/auth/AuthFrame';
 import { localDb } from '../lib/localDb';
 import { PREFERENCE_OPTIONS } from '../lib/storageCatalog';
 import { errorMessage } from '../lib/utils';
@@ -11,10 +9,6 @@ import { publicJoinPath } from '../lib/publicGroup';
 import { wrapTrialMessage } from '../lib/driveLinks';
 import { createTeacherDriveFolder } from '../lib/teacherDrive';
 import { buildTeacherEmail, TEACHER_EMAIL_HINT, TEACHER_EMAIL_RE } from '../lib/studentEmail';
-
-function Shell({ children }) {
-  return <AuthShell wide>{children}</AuthShell>;
-}
 
 function TeacherForm() {
   const [formData, setFormData] = useState({
@@ -113,26 +107,35 @@ function TeacherForm() {
   };
 
   return (
-    <>
-      <h1 className="text-2xl font-extrabold text-[var(--hp-text)]">Müəllim qeydiyyatı</h1>
-      <p className="mt-1 text-sm font-semibold text-[var(--hp-muted)]">
-        Fənn və konum mütləqdir. Anbar sonra bu fənnə uyğun PDF göstərir. Qeydiyyatdan sonra hesabınız dərhal açılır — admin təsdiqi lazım deyil.
-      </p>
-      {error ? <div className="mt-4"><FormError message={error} /></div> : null}
-      <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
-        <Input label="Ad" name="firstName" value={formData.firstName} onChange={handleChange} required />
-        <Input label="Soyad" name="lastName" value={formData.lastName} onChange={handleChange} required />
-        <Input label="Konum" name="position" value={formData.position} onChange={handleChange} required placeholder="məs. Bakı, Nəsimi" />
-        <Select label="Fənn" name="teachingSubject" value={formData.teachingSubject} onChange={handleChange} required>
-          <option value="">Fənni seçin</option>
-          {PREFERENCE_OPTIONS.subjects.map((subject) => (
-            <option key={subject} value={subject}>{subject}</option>
-          ))}
-        </Select>
-        <Input label="Əlaqə nömrəsi" name="phone" value={formData.phone} onChange={handleChange} required placeholder="0501234567" />
-        <div>
-          <Input
-            label={`E-poçt (${TEACHER_EMAIL_HINT})`}
+    <AuthFrame>
+      <Link to="/register" className="af-back">Geri</Link>
+      <h1>Qeydiyyat</h1>
+      <p className="af-lead">Müəllim hesabı üçün aşağıdakı məlumatları yazın. Kabinet dərhal açılır.</p>
+      {error ? <p className="af-error">{error}</p> : null}
+      <form onSubmit={handleSubmit} noValidate>
+        <AuthRow label="Ad" htmlFor="t-first">
+          <input id="t-first" name="firstName" value={formData.firstName} onChange={handleChange} required />
+        </AuthRow>
+        <AuthRow label="Soyad" htmlFor="t-last">
+          <input id="t-last" name="lastName" value={formData.lastName} onChange={handleChange} required />
+        </AuthRow>
+        <AuthRow label="Konum" htmlFor="t-pos">
+          <input id="t-pos" name="position" value={formData.position} onChange={handleChange} required placeholder="Bakı, Nəsimi" />
+        </AuthRow>
+        <AuthRow label="Fənn" htmlFor="t-sub">
+          <select id="t-sub" name="teachingSubject" value={formData.teachingSubject} onChange={handleChange} required>
+            <option value="">Fənni seçin</option>
+            {PREFERENCE_OPTIONS.subjects.map((subject) => (
+              <option key={subject} value={subject}>{subject}</option>
+            ))}
+          </select>
+        </AuthRow>
+        <AuthRow label="Əlaqə nömrəsi" htmlFor="t-phone">
+          <input id="t-phone" name="phone" value={formData.phone} onChange={handleChange} required placeholder="0501234567" />
+        </AuthRow>
+        <AuthRow label="E-poçt" htmlFor="t-email">
+          <input
+            id="t-email"
             type="text"
             inputMode="email"
             autoComplete="off"
@@ -142,70 +145,66 @@ function TeacherForm() {
             required
             placeholder={TEACHER_EMAIL_HINT}
           />
-          <p className="mt-1.5 text-xs font-semibold text-[var(--hp-muted)]">
+          <p className="af-hint">
             {suggestedEmail ? `Giriş ünvanı: ${suggestedEmail}` : 'Ad və soyad yazın. Ünvan belə yaranır: aysel_eliyeva@gmail.com'}
           </p>
+        </AuthRow>
+        <AuthRow label="Şifrə" htmlFor="t-pass">
+          <input id="t-pass" type="password" name="password" value={formData.password} onChange={handleChange} required minLength={4} />
+        </AuthRow>
+        <div className="af-actions">
+          <button type="submit" className="af-btn" disabled={loading}>
+            {loading ? 'Gözləyin...' : 'Davam et'}
+          </button>
         </div>
-        <Input label="Şifrə" type="password" name="password" value={formData.password} onChange={handleChange} required minLength={4} />
-        <Button type="submit" className="w-full" disabled={loading}>
-          {loading ? 'Qeydiyyat edilir...' : 'Qeydiyyatdan keç və daxil ol'}
-        </Button>
       </form>
-    </>
+    </AuthFrame>
   );
 }
 
 export default function Register() {
   const path = useLocation().pathname;
+  const navigate = useNavigate();
+  const [who, setWho] = useState('teacher');
   const kind = path.endsWith('/student') ? 'student' : path.endsWith('/teacher') ? 'teacher' : 'hub';
 
   if (kind === 'student') {
     return <Navigate to={publicJoinPath()} replace />;
   }
 
+  if (kind === 'teacher') return <TeacherForm />;
+
+  const continueSignup = (event) => {
+    event.preventDefault();
+    if (who === 'student') navigate(publicJoinPath());
+    else navigate('/register/teacher');
+  };
+
   return (
-    <Shell>
-      <p className="mb-5">
-        <Link
-          to={kind === 'hub' ? '/' : '/register'}
-          className="inline-flex min-h-11 items-center rounded-full bg-[color-mix(in_srgb,var(--hp-accent)_18%,transparent)] px-4 text-sm font-extrabold text-[var(--hp-accent)]"
-        >
-          ← Geri
-        </Link>
+    <AuthFrame>
+      <h1>Qeydiyyat</h1>
+      <p className="af-lead">Hesab yaratmaq üçün aşağıdakı məlumatı seçin.</p>
+      <form onSubmit={continueSignup}>
+        <AuthRow label="Kimsiniz">
+          <div className="af-choices">
+            <label>
+              <input type="radio" name="who" value="teacher" checked={who === 'teacher'} onChange={() => setWho('teacher')} />
+              Müəlliməm
+            </label>
+            <label>
+              <input type="radio" name="who" value="student" checked={who === 'student'} onChange={() => setWho('student')} />
+              Şagirdəm, repetitorum yoxdur
+            </label>
+          </div>
+          <p className="af-hint">Repetitorun ExamPulse istifadə edirsə, burada yazılma. Müəllimin qrup linkini aç.</p>
+        </AuthRow>
+        <div className="af-actions">
+          <button type="submit" className="af-btn">Davam et</button>
+        </div>
+      </form>
+      <p className="af-quiet">
+        Hesabınız var? <Link to="/login">Daxil olun</Link>
       </p>
-      {kind === 'teacher' ? <TeacherForm /> : null}
-      {kind === 'hub' ? (
-        <>
-          <h1 className="text-[28px] font-extrabold tracking-tight text-[var(--hp-text)]">Hesab yarat</h1>
-          <p className="mt-2 text-base font-semibold text-[var(--hp-accent)]">Kim kimi qeydiyyatdan keçirsiniz?</p>
-          <div className="mt-6 grid gap-4">
-            <Link to="/register/teacher" className="reg-choice">
-              <span className="reg-choice-icon"><Users size={22} aria-hidden="true" /></span>
-              <span>
-                <p className="font-extrabold text-[var(--hp-text)]">Müəlliməm</p>
-                <p className="mt-1 text-sm font-medium text-[var(--hp-muted)]">Qeydiyyatdan keçin, kabinet dərhal açılır. Admin təsdiqi yoxdur.</p>
-              </span>
-            </Link>
-            <Link to={publicJoinPath()} className="reg-choice">
-              <span className="reg-choice-icon"><BookOpen size={22} aria-hidden="true" /></span>
-              <span>
-                <p className="font-extrabold text-[var(--hp-text)]">Şagirdəm, repetitorum yoxdur</p>
-                <p className="mt-1 text-sm font-medium text-[var(--hp-muted)]">Adminin Ümumi qrupuna yazılın, sonra müəllim tapın.</p>
-              </span>
-            </Link>
-          </div>
-          <div className="reg-note" role="note">
-            <Info size={18} aria-hidden="true" />
-            <p>Repetitorun ExamPulse istifadə edirsə, burada yazılma. Müəllimin qrup linkini aç — yeni şagird yalnız onun kabinetinə düşür.</p>
-          </div>
-          <p className="mt-8 text-center text-sm font-semibold text-[var(--hp-text)]">
-            Hesabınız var?{' '}
-            <Link to="/login" className="font-extrabold text-[var(--hp-accent)] underline decoration-2 underline-offset-4">
-              Daxil olun
-            </Link>
-          </p>
-        </>
-      ) : null}
-    </Shell>
+    </AuthFrame>
   );
 }

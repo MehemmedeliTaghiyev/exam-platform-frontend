@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Check, CreditCard, Database, Pencil, Shield, Users } from 'lucide-react';
-import BrandLogo from '../components/BrandLogo';
+import Header from '../components/home/Header';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact';
 
 const PAGES = {
@@ -135,21 +135,17 @@ export default function Legal() {
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#120E24] px-5 py-6 text-[#f3f0ea] min-[768px]:px-10 min-[1100px]:px-16" style={{ paddingTop: 'max(24px, env(safe-area-inset-top))' }}>
-      <div className="mx-auto w-full max-w-[420px] pb-8 min-[768px]:max-w-[820px] min-[1100px]:max-w-[960px]">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={goBack}
-            aria-label="Geri"
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/10 text-[#f3f0ea] ring-1 ring-white/15"
-          >
-            <ArrowLeft size={18} />
-          </button>
-          <Link to="/" className="min-w-0">
-            <BrandLogo size={28} nameClassName="text-[#f3f0ea]" />
-          </Link>
-        </div>
+    <div className="epn-page min-h-screen w-full bg-[#120E24] px-5 pb-6 text-[#f3f0ea] min-[768px]:px-10 min-[1100px]:px-16">
+      <Header />
+      <div className="mx-auto w-full max-w-[420px] pb-8 pt-4 min-[768px]:max-w-[820px] min-[1100px]:max-w-[960px]">
+        <button
+          type="button"
+          onClick={goBack}
+          aria-label="Geri"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/10 text-[#f3f0ea] ring-1 ring-white/15"
+        >
+          <ArrowLeft size={18} />
+        </button>
 
         <h1 className="mt-8 text-[32px] font-extrabold tracking-tight">{page.title}</h1>
         {page.intro ? (

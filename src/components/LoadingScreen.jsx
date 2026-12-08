@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import BrandLogo from './BrandLogo';
+import { isNativeApp } from '../lib/runtime';
 import './loadingScreen.css';
 
 const WORD = 'ExamPulse';
@@ -172,37 +173,42 @@ function LoadingMark() {
 }
 
 export default function AppSplash({ children }) {
+  const native = isNativeApp();
   const { loading, user } = useContext(AuthContext);
   const navigate = useNavigate();
   const location = useLocation();
-  const [minDone, setMinDone] = useState(false);
+  const [minDone, setMinDone] = useState(!native);
   const [leaving, setLeaving] = useState(false);
-  const [gone, setGone] = useState(false);
+  const [gone, setGone] = useState(!native);
   const bootRedirected = useRef(false);
 
   useEffect(() => {
+    if (!native) return undefined;
     const timer = window.setTimeout(() => setMinDone(true), MIN_SHOW_MS);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [native]);
 
   const canHide = minDone && !loading;
 
   useEffect(() => {
-    if (!canHide) return undefined;
+    if (!native || !canHide) return undefined;
     setLeaving(true);
     const timer = window.setTimeout(() => setGone(true), 420);
     return () => window.clearTimeout(timer);
-  }, [canHide]);
+  }, [native, canHide]);
 
   useEffect(() => {
-    if (!gone || bootRedirected.current) return;
+    const ready = native ? gone : !loading;
+    if (!ready || bootRedirected.current) return;
     bootRedirected.current = true;
     const real = Boolean(user && !user.practice);
     if (real) return;
     const path = location.pathname;
     const practicePage = path.startsWith('/student') || path.startsWith('/teacher') || path.startsWith('/admin');
     if (practicePage) navigate('/', { replace: true });
-  }, [gone, user, location.pathname, navigate]);
+  }, [native, gone, loading, user, location.pathname, navigate]);
+
+  if (!native) return children;
 
   return (
     <>

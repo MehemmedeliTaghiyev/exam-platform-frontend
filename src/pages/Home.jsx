@@ -1,6 +1,5 @@
-import { useContext, useEffect } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { AuthContext } from '../context/AuthContext';
+import { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import Header from '../components/home/Header';
 import Hero from '../components/home/Hero';
 import ProgramGrid from '../components/home/ProgramGrid';
@@ -11,8 +10,6 @@ import '../components/home/homeLanding.css';
 import { scrollToHash } from '../lib/scrollToHash';
 
 export default function Home() {
-  const { user } = useContext(AuthContext);
-  const navigate = useNavigate();
   const location = useLocation();
 
   useEffect(() => {
@@ -21,23 +18,9 @@ export default function Home() {
     scrollToHash(id);
   }, [location.hash, location.pathname]);
 
-  const real = user && !user.practice;
-  const continueTo = user?.role === 'Teacher' ? '/teacher' : user?.role === 'Student' ? '/student' : null;
-
   return (
     <div className="home-page home-landing">
       <Header overlay />
-      {real && continueTo ? (
-        <div className="mx-auto max-w-[1120px] px-5 pt-6">
-          <button
-            type="button"
-            className="text-sm font-semibold text-[var(--hp-accent)]"
-            onClick={() => navigate(continueTo)}
-          >
-            Davam et: {user.fullName || user.email}
-          </button>
-        </div>
-      ) : null}
       <main>
         <Hero />
         <ProgramGrid />

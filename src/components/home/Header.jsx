@@ -26,6 +26,8 @@ function Chevron() {
 export default function Header({ hideAuth = false }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const onAuthPage = /^\/(login|register)(\/|$)/.test(location.pathname);
+  const hideAccount = hideAuth || onAuthPage;
   const menuId = useId();
   const searchId = useId();
   const [solid, setSolid] = useState(false);
@@ -159,8 +161,8 @@ export default function Header({ hideAuth = false }) {
                 <path d="m20 20-4-4" />
               </svg>
             </button>
-            {hideAuth ? null : <Link to="/login" className="epn-signin">Daxil ol</Link>}
-            {hideAuth ? null : <Link to="/register" className="epn-cta">Qeydiyyat</Link>}
+            {hideAccount ? null : <Link to="/login" className="epn-signin">Daxil ol</Link>}
+            {hideAccount ? null : <Link to="/register" className="epn-cta">Qeydiyyat</Link>}
             <button
               type="button"
               className="epn-icon epn-burger"
@@ -231,9 +233,9 @@ export default function Header({ hideAuth = false }) {
             <Link to="/#elaqe" onClick={goHash('elaqe')}>Əlaqə</Link>
           </div>
           <div className="epn-menu-side">
-            {hideAuth ? null : <Link to="/login" onClick={() => setMenuOpen(false)}>Daxil ol</Link>}
+            {hideAccount ? null : <Link to="/login" onClick={() => setMenuOpen(false)}>Daxil ol</Link>}
             <Link to="/register/teacher" onClick={() => setMenuOpen(false)}>Müəllim kimi qoşul</Link>
-            {hideAuth ? null : <Link to="/register" className="epn-cta" onClick={() => setMenuOpen(false)}>Qeydiyyat</Link>}
+            {hideAccount ? null : <Link to="/register" className="epn-cta" onClick={() => setMenuOpen(false)}>Qeydiyyat</Link>}
           </div>
         </div>
       </div>

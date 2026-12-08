@@ -33,7 +33,19 @@ function belongsToGroup(student, group) {
 
 function initialOf(student) {
   const name = fullNameOf(student) || '?';
-  return name.trim().charAt(0).toUpperCase();
+  const letters = name.trim().split(/\s+/).slice(0, 2).map((part) => part.charAt(0)).join('');
+  return (letters || '?').toUpperCase();
+}
+
+function studentLine(student) {
+  return [student.groupName, student.email].filter(Boolean).join(' · ');
+}
+
+function formatWhen(value) {
+  const date = new Date(value || '');
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 function examLabel(exam) {
@@ -75,7 +87,7 @@ export default function NewStudents() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [toast, setToast] = useState('');
   const [showAllExams, setShowAllExams] = useState(false);
 
   const load = async () => {
@@ -127,6 +139,12 @@ export default function NewStudents() {
     load();
   }, [user?.id]);
 
+  useEffect(() => {
+    if (!toast) return undefined;
+    const id = window.setTimeout(() => setToast(''), 2400);
+    return () => window.clearTimeout(id);
+  }, [toast]);
+
   const shareUrl = useMemo(() => {
     const group = groups[0];
     if (!group) return '';
@@ -144,10 +162,12 @@ export default function NewStudents() {
     try {
       if (user?.practice && String(student.id).startsWith('pend-')) {
         setPending((prev) => prev.filter((row) => row.id !== student.id));
+        setToast(allow ? 'İcazə verildi. Şagird qrupa daxil oldu.' : 'Sorğu rədd edildi');
         return;
       }
       if (allow) await setStudentAccess(student.id, true);
       else await deleteStudentAccount(student.id);
+      setToast(allow ? 'İcazə verildi. Şagird qrupa daxil oldu.' : 'Sorğu rədd edildi');
       await load();
     } catch (err) {
       setError(errorMessage(err, 'Əməliyyat alınmadı.'));
@@ -163,11 +183,13 @@ export default function NewStudents() {
     try {
       if (user?.practice && pending.every((row) => String(row.id).startsWith('pend-'))) {
         setPending([]);
+        setToast('İcazə verildi. Şagird qrupa daxil oldu.');
         return;
       }
       for (const student of pending) {
         await setStudentAccess(student.id, true);
       }
+      setToast('İcazə verildi. Şagird qrupa daxil oldu.');
       await load();
     } catch (err) {
       setError(errorMessage(err, 'Əməliyyat alınmadı.'));
@@ -187,170 +209,125 @@ export default function NewStudents() {
         return;
       }
       await navigator.clipboard.writeText(shareUrl);
-      setNotice('Link kopyalandı.');
+      setToast('Link kopyalandı');
     } catch {
-      setNotice(shareUrl);
+      setToast(shareUrl);
     }
   };
 
   const shownExams = showAllExams ? guestByExam : guestByExam.slice(0, 4);
   const hiddenExams = Math.max(0, guestByExam.length - 4);
 
+  const hasRows = tab === 'pending' ? pending.length > 0 : guestByExam.length > 0;
+
   return (
-    <AppShell title="Şagird">
-      <div className="desk-page space-y-4 text-white">
-        <div className="desk-tabs flex rounded-full bg-[#171a22] p-1 ring-1 ring-white/[0.06]">
-          <button
-            type="button"
-            onClick={() => setTab('pending')}
-            className={`min-h-11 flex-1 rounded-full px-3 text-sm font-extrabold ${
-              tab === 'pending' ? 'bg-[#7c6aff] text-white' : 'text-white/40'
-            }`}
-          >
-            Gözləyən · {pending.length}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('guests')}
-            className={`min-h-11 flex-1 rounded-full px-3 text-sm font-extrabold ${
-              tab === 'guests' ? 'bg-[#7c6aff] text-white' : 'text-white/40'
-            }`}
-          >
-            Kənar tələbə · {guestCount}
-          </button>
-        </div>
-
-        {error ? <p className="text-sm font-semibold text-[#fb7185]">{error}</p> : null}
-        {notice ? <p className="text-sm font-semibold text-[#b4abff]">{notice}</p> : null}
-
-        {tab === 'pending' ? (
+    <AppShell
+      tone="paper"
+      title="Şagird"
+      action={!loading && hasRows ? (
+        <button type="button" className="ns-share" onClick={shareLink}>
+          <Link2 size={18} />
+          Linki paylaş
+        </button>
+      ) : null}
+    >
+      <div className="ns-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected={tab === 'pending'} onClick={() => setTab('pending')}>
+          Gözləyən · {pending.length}
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'guests'} onClick={() => setTab('guests')}>
+          Kənar tələbə · {guestCount}
+        </button>
+      </div>
+      <p className="ns-lead">
+        {tab === 'pending'
+          ? 'Qrupa daxil olmaq istəyənlərin icazəsi buradadır. «İcazə ver» basandan sonra şagird daxil olur.'
+          : 'Sizin imtahanlarınızda iştirak edən, qrupunuzda olmayan tələbələr.'}
+      </p>
+      {error ? <p className="an-error">{error}</p> : null}
+      <section className="ns-panel" aria-live="polite">
+        {loading ? <div className="ns-empty"><h3>Yüklənir...</h3></div> : null}
+        {!loading && error ? <div className="ns-empty"><h3>Siyahı yüklənmədi</h3><p>Bir az sonra yenidən açın.</p></div> : null}
+        {!loading && tab === 'pending' && pending.length ? (
           <>
-            <p className="text-sm font-semibold leading-relaxed text-white/50">
-              Qrupa daxil olmaq istəyənlərin icazəsi buradadır. «İcazə ver» basandan sonra şagird daxil olur.
-            </p>
-            {loading ? <p className="text-sm text-white/40">Yüklənir...</p> : null}
-            {!loading && pending.length ? (
-              <>
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-sm font-semibold text-white/45">{pending.length} sorğu</p>
-                  <button
-                    type="button"
-                    disabled={Boolean(busyId)}
-                    onClick={decideAll}
-                    className="text-sm font-extrabold text-[#9d93ff] disabled:opacity-40"
-                  >
-                    Hamısına icazə ver
-                  </button>
-                </div>
-                <ul className="grid gap-3 min-[768px]:grid-cols-2 min-[1100px]:grid-cols-3">
-                  {pending.map((student) => (
-                    <li key={student.id} className="rounded-[26px] bg-[#171a22] p-4 ring-1 ring-white/[0.06]">
-                      <div className="flex items-center gap-3">
-                        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#7c6aff] text-lg font-black">
-                          {initialOf(student)}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="truncate font-extrabold">{fullNameOf(student)}</p>
-                          <p className="mt-0.5 text-sm font-semibold text-white/45">Qrupa daxil olmaq istəyir</p>
-                        </div>
-                      </div>
-                      <div className="mt-4 grid grid-cols-2 gap-2.5">
-                        <button
-                          type="button"
-                          disabled={busyId === student.id || busyId === 'all'}
-                          onClick={() => decide(student, true)}
-                          className="min-h-12 rounded-full bg-[#7c6aff] text-sm font-extrabold disabled:opacity-40"
-                        >
-                          İcazə ver
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyId === student.id || busyId === 'all'}
-                          onClick={() => decide(student, false)}
-                          className="min-h-12 rounded-full bg-[#12141a] text-sm font-extrabold text-white/80 ring-1 ring-white/[0.06] disabled:opacity-40"
-                        >
-                          Rədd et
-                        </button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : null}
-            {!loading && !pending.length ? (
-              <div className="rounded-[28px] bg-[#171a22] px-5 py-10 text-center ring-1 ring-white/[0.06]">
-                <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-white/[0.06] text-white/45">
-                  <UserPlus size={26} />
-                </span>
-                <p className="mt-4 text-lg font-black">Gözləyən şagird yoxdur</p>
-                <p className="mt-2 text-sm font-semibold text-white/45">
-                  Qrup daxilindəki qeydiyyat linkini paylaşın.
-                </p>
-                <button
-                  type="button"
-                  onClick={shareLink}
-                  className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-[#12141a] px-5 text-sm font-extrabold ring-1 ring-white/[0.08]"
-                >
-                  <Link2 size={16} /> Linki paylaş
+            {pending.length > 1 ? (
+              <div className="ns-bar">
+                <span>{pending.length} sorğu</span>
+                <button type="button" className="ns-text" disabled={Boolean(busyId)} onClick={decideAll}>
+                  Hamısına icazə ver
                 </button>
               </div>
             ) : null}
-          </>
-        ) : (
-          <div className="desk-split">
-            <section className="flex items-center gap-3 rounded-[26px] bg-[#171a22] p-4 ring-1 ring-white/[0.06] min-[768px]:p-5">
-              <span className="grid h-14 w-14 shrink-0 place-items-center rounded-[18px] bg-[#7c6aff] text-2xl font-black">
-                {guestCount}
-              </span>
-              <div>
-                <p className="text-lg font-black">Kənar tələbə</p>
-                <p className="mt-1 text-sm font-semibold leading-snug text-white/50">
-                  Sizin imtahanlarınızda iştirak edən, qrupunuzda olmayan tələbələr.
-                </p>
-              </div>
-            </section>
-            {loading ? <p className="text-sm text-white/40">Yüklənir...</p> : null}
-            {!loading ? (
-              <div>
-                <div className="flex items-end justify-between gap-3">
-                  <p className="text-sm font-semibold text-white/45">İmtahanlar üzrə</p>
-                  <p className="text-sm font-semibold text-white/35">{guestByExam.length} imtahan</p>
-                </div>
-                {guestByExam.length ? (
-                  <div>
-                    <ul className="mt-3 grid gap-3 min-[768px]:grid-cols-2">
-                      {shownExams.map((row) => (
-                        <li
-                          key={row.id}
-                          className="flex items-center justify-between gap-3 rounded-[22px] bg-[#171a22] px-4 py-4 ring-1 ring-white/[0.06]"
-                        >
-                          <span className="min-w-0 truncate font-extrabold">{row.title}</span>
-                          <span className="shrink-0 rounded-full bg-white/[0.06] px-2.5 py-1 text-xs font-extrabold text-white/55">
-                            {row.count} tələbə
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                    {hiddenExams > 0 && !showAllExams ? (
-                      <button
-                        type="button"
-                        onClick={() => setShowAllExams(true)}
-                        className="mt-3 w-full rounded-full bg-[#171a22] py-3.5 text-sm font-extrabold text-[#9d93ff] ring-1 ring-white/[0.06]"
-                      >
-                        Daha {hiddenExams} imtahanı göstər
+            <ul className="ns-rows">
+              {pending.map((student) => {
+                const when = formatWhen(student.createdAt);
+                const line = studentLine(student);
+                return (
+                  <li key={student.id} className="ns-row">
+                    <span className="ns-av" aria-hidden="true">{initialOf(student)}</span>
+                    <div className="ns-who">
+                      <h3>{fullNameOf(student)}</h3>
+                      {line ? <p>{line}</p> : <p>Qrupa daxil olmaq istəyir</p>}
+                    </div>
+                    {when ? <time dateTime={student.createdAt}>{when}</time> : null}
+                    <div className="ns-btns">
+                      <button type="button" className="ns-sm" disabled={busyId === student.id || busyId === 'all'} onClick={() => decide(student, false)}>
+                        Rədd et
                       </button>
-                    ) : null}
-                  </div>
-                ) : (
-                  <p className="rounded-[24px] bg-[#171a22] px-4 py-8 text-center text-sm font-semibold text-white/40">
-                    Kənar tələbə yoxdur.
-                  </p>
-                )}
-              </div>
-            ) : null}
+                      <button type="button" className="ns-sm red" disabled={busyId === student.id || busyId === 'all'} onClick={() => decide(student, true)}>
+                        İcazə ver
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        ) : null}
+        {!loading && !error && tab === 'pending' && !pending.length ? (
+          <div className="ns-empty">
+            <span className="ns-ring"><UserPlus size={32} /></span>
+            <h3>Gözləyən şagird yoxdur</h3>
+            <p>Qrup daxilindəki qeydiyyat linkini paylaşın.</p>
+            <button type="button" className="ns-share" onClick={shareLink}>
+              <Link2 size={18} />
+              Linki paylaş
+            </button>
           </div>
-        )}
-      </div>
+        ) : null}
+        {!loading && tab === 'guests' && guestByExam.length ? (
+          <>
+            <ul className="ns-rows">
+              {shownExams.map((row) => (
+                <li key={row.id} className="ns-row">
+                  <div className="ns-who">
+                    <h3>{row.title}</h3>
+                    <p>İmtahanda iştirak edib</p>
+                  </div>
+                  <span className="ns-count">{row.count} tələbə</span>
+                </li>
+              ))}
+            </ul>
+            {hiddenExams > 0 && !showAllExams ? (
+              <button type="button" className="ns-more" onClick={() => setShowAllExams(true)}>
+                Daha {hiddenExams} imtahanı göstər
+              </button>
+            ) : null}
+          </>
+        ) : null}
+        {!loading && !error && tab === 'guests' && !guestByExam.length ? (
+          <div className="ns-empty">
+            <span className="ns-ring"><UserPlus size={32} /></span>
+            <h3>Kənar tələbə yoxdur</h3>
+            <p>Qrupdan kənar sorğular burada görünəcək.</p>
+            <button type="button" className="ns-share" onClick={shareLink}>
+              <Link2 size={18} />
+              Linki paylaş
+            </button>
+          </div>
+        ) : null}
+      </section>
+      <div className={`an-toast${toast ? ' show' : ''}`} role="status">{toast}</div>
     </AppShell>
   );
 }

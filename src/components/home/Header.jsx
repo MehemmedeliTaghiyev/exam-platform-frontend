@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Menu, X } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Menu, X } from 'lucide-react';
 import { goToHash, scrollToHash } from '../../lib/scrollToHash';
 import BrandLogo from '../BrandLogo';
 import { useLocale } from '../../context/LocaleContext';
 
 const LINKS = [
-  { href: '/#imkanlar', labelKey: 'auth.features', hash: 'imkanlar' },
   { href: '/#elaqe', labelKey: 'auth.how', hash: 'elaqe' },
   { href: '/teachers', labelKey: 'auth.findTeacher' },
   { href: '/#elaqe', labelKey: 'auth.contact', hash: 'elaqe' },
@@ -86,62 +85,52 @@ export default function Header({ hideAuth = false, overlay = false }) {
 
   return (
     <header className={`hp-header sticky top-0 z-40 ${bar} ${open || shown ? 'is-open' : ''} ${showBack ? 'has-back' : ''}`}>
-      <div className="hp-header-bar">
-        <div className="hp-header-start">
-          {showBack ? (
-            <button type="button" className="hp-header-icon hp-header-back" aria-label="Geri" onClick={goBack}>
-              <ArrowLeft size={20} />
-            </button>
-          ) : null}
-          <Link to="/" className="hp-brand flex min-w-0 items-center gap-2 font-extrabold" onClick={close}>
-            <BrandLogo nameClassName="text-white" />
-          </Link>
-        </div>
-
-        <nav className="hp-desktop-nav hidden items-center gap-8 min-[768px]:flex" aria-label="İctimai menyu">
-          {LINKS.map((item) => (
-            <Link
-              key={item.labelKey}
-              to={item.href}
-              onClick={goLink(item)}
-              className="text-sm font-semibold text-white/70 hover:text-white"
-            >
-              {t(item.labelKey)}
+      <div className={`hp-nav-shell ${open ? 'is-open' : ''}`}>
+        <div className="hp-header-bar">
+          <div className="hp-header-start">
+            {showBack ? (
+              <button type="button" className="hp-header-icon hp-header-back" aria-label="Geri" onClick={goBack}>
+                <ArrowLeft size={18} />
+              </button>
+            ) : null}
+            <Link to="/" className="hp-brand" onClick={close}>
+              <BrandLogo showName={false} size={30} />
+              <span className="hp-wordmark">Exam<span>Pulse</span></span>
             </Link>
-          ))}
-        </nav>
+          </div>
 
-        <div className="hp-header-actions">
-          {hideAuth ? null : (
-            <>
-              <Link to="/login" className="hp-header-login hidden text-sm font-extrabold text-white/80 min-[520px]:inline">{t('auth.login')}</Link>
-              <Link to="/register" className="hp-btn hp-btn-sm hp-btn-gold hp-lift hp-header-register">
-                <span className="hp-header-register-label">{t('auth.register')}</span>
+          <nav className="hp-desktop-nav" aria-label="İctimai menyu">
+            {LINKS.map((item) => (
+              <Link key={item.labelKey} to={item.href} onClick={goLink(item)}>
+                {t(item.labelKey)}
               </Link>
-            </>
-          )}
-          <button
-            type="button"
-            className="hp-header-icon hp-header-menu min-[768px]:hidden"
-            aria-expanded={open}
-            aria-controls={menuId}
-            aria-label={open ? 'Menyunu bağla' : 'Menyu'}
-            onClick={() => setOpen((value) => !value)}
-          >
-            {open ? <X size={20} /> : <Menu size={20} />}
-          </button>
-        </div>
-      </div>
+            ))}
+          </nav>
 
-      {shown ? (
-        <>
-          <button
-            type="button"
-            className={`hp-nav-backdrop ${open ? 'is-open' : ''}`}
-            tabIndex={-1}
-            aria-label="Menyunu bağla"
-            onClick={close}
-          />
+          <div className="hp-header-actions">
+            {hideAuth ? null : (
+              <>
+                <Link to="/login" className="hp-header-login">{t('auth.login')}</Link>
+                <Link to="/register" className="hp-header-register">
+                  {t('auth.register')}
+                  <ChevronRight size={16} aria-hidden="true" />
+                </Link>
+              </>
+            )}
+            <button
+              type="button"
+              className="hp-header-icon hp-header-menu"
+              aria-expanded={open}
+              aria-controls={menuId}
+              aria-label={open ? 'Menyunu bağla' : 'Menyu'}
+              onClick={() => setOpen((value) => !value)}
+            >
+              {open ? <X size={18} /> : <Menu size={18} />}
+            </button>
+          </div>
+        </div>
+
+        {shown ? (
           <nav
             id={menuId}
             className={`hp-mobile-nav ${open ? 'is-open' : ''}`}
@@ -149,18 +138,22 @@ export default function Header({ hideAuth = false, overlay = false }) {
           >
             {LINKS.map((item) => (
               <Link key={item.labelKey} to={item.href} onClick={goLink(item)}>
-                {t(item.labelKey)}
+                <span>{t(item.labelKey)}</span>
+                <ChevronRight size={16} aria-hidden="true" />
               </Link>
             ))}
             {hideAuth ? null : (
-              <>
-                <Link to="/login" className="min-[520px]:hidden" onClick={close}>{t('auth.login')}</Link>
-                <Link to="/register" className="hp-mobile-register" onClick={close}>{t('auth.register')}</Link>
-              </>
+              <div className="hp-mobile-auth">
+                <Link to="/login" className="hp-mobile-login" onClick={close}>{t('auth.login')}</Link>
+                <Link to="/register" className="hp-header-register" onClick={close}>
+                  {t('auth.register')}
+                  <ChevronRight size={16} aria-hidden="true" />
+                </Link>
+              </div>
             )}
           </nav>
-        </>
-      ) : null}
+        ) : null}
+      </div>
     </header>
   );
 }

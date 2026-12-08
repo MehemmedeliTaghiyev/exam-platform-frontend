@@ -21,8 +21,7 @@ export default function Login() {
   const { login } = useContext(AuthContext);
   const navigate = useNavigate();
   const goBack = () => {
-    if (location.key !== 'default') navigate(-1);
-    else navigate('/');
+    navigate('/', { replace: true });
   };
 
   useEffect(() => {

@@ -1,57 +1,29 @@
-import {
-  ArrowRight,
-  BookOpen,
-  Calculator,
-  FlaskConical,
-  Languages,
-} from 'lucide-react';
+import { useState } from 'react';
 
-const SUBJECTS = ['Riyaziyyat', 'Azərbaycan dili', 'İngilis dili', 'Kimya', 'Fizika'];
+const SLIDES = [
+  { src: '/home-campus.jpg', position: 'center center', alt: 'Ağaclı həyətdən məktəb binasına gedən yol' },
+  { src: '/home-campus.jpg', position: 'center 30%', alt: 'Qırmızı kərpic məktəb binası və payız ağacları' },
+];
 
-export default function Hero({ onPractice, onTeacherPractice }) {
+export default function Hero() {
+  const [index, setIndex] = useState(0);
+  const slide = SLIDES[index];
+  const step = (dir) => setIndex((current) => (current + dir + SLIDES.length) % SLIDES.length);
+
   return (
-    <section className="hp-hero" aria-label="İmtahana hazırlıq">
-      <div className="hp-hero-inner">
-        <div className="hp-hero-copy">
-          <p className="hp-hero-badge">Abituriyent və müəllimlər üçün</p>
-          <h1 className="hp-h1">
-            İmtahana<br />hazırlığı <em>ölç, anla,<br />irəlilə.</em>
-          </h1>
-          <p className="hp-hero-lead">
-            ExamPulse test nəticələrini anlamağa, zəif mövzularını kəşf etməyə və hədəfinə addım-addım çatmağa kömək edir.
-          </p>
-          <div className="hp-hero-actions">
-            <button type="button" onClick={onPractice} className="hp-btn hp-btn-gold hp-lift">
-              Şagird kimi test et
-              <ArrowRight size={16} aria-hidden="true" />
-            </button>
-            {onTeacherPractice ? (
-              <button type="button" onClick={onTeacherPractice} className="hp-btn hp-btn-ghost hp-lift">
-                Müəllim kimi sınaq iştirakı et
-              </button>
-            ) : null}
-            <button
-              type="button"
-              disabled
-              title="Tezliklə"
-              className="hp-btn hp-btn-ghost hp-lift opacity-55 cursor-not-allowed"
-            >
-              Magistratura · tezliklə
-            </button>
-          </div>
-          <div className="hp-chips" aria-label="Fənlər">
-            {SUBJECTS.map((name) => (
-              <span key={name} className="hp-chip">
-                {name === 'Riyaziyyat' ? <Calculator size={13} aria-hidden="true" /> : null}
-                {name === 'Azərbaycan dili' ? <BookOpen size={13} aria-hidden="true" /> : null}
-                {name === 'İngilis dili' ? <Languages size={13} aria-hidden="true" /> : null}
-                {name === 'Kimya' ? <FlaskConical size={13} aria-hidden="true" /> : null}
-                {name}
-              </span>
-            ))}
-            <span className="hp-chip hp-chip-more">+ digər fənlər</span>
-            <span className="hp-chip opacity-50" title="Tezliklə">Magistratura · tezliklə</span>
-          </div>
+    <section className="ep-hero" aria-label="ExamPulse">
+      <div className="ep-hero-copy">
+        <h1>Təhsil millətimizin gələcəyidir.</h1>
+      </div>
+      <div className="ep-hero-photo">
+        <img src={slide.src} alt={slide.alt} style={{ objectPosition: slide.position }} />
+        <div className="ep-hero-arrows">
+          <button type="button" aria-label="Əvvəlki şəkil" onClick={() => step(-1)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
+          </button>
+          <button type="button" aria-label="Növbəti şəkil" onClick={() => step(1)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
+          </button>
         </div>
       </div>
     </section>

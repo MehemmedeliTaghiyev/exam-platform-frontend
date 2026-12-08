@@ -1,159 +1,242 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ChevronRight, Menu, X } from 'lucide-react';
-import { goToHash, scrollToHash } from '../../lib/scrollToHash';
 import BrandLogo from '../BrandLogo';
-import { useLocale } from '../../context/LocaleContext';
+import { goToHash, scrollToHash } from '../../lib/scrollToHash';
+import './publicChrome.css';
 
-const LINKS = [
-  { href: '/#elaqe', labelKey: 'auth.how', hash: 'elaqe' },
-  { href: '/teachers', labelKey: 'auth.findTeacher' },
-  { href: '/#elaqe', labelKey: 'auth.contact', hash: 'elaqe' },
+const HOW = [
+  { href: '/register/student', title: 'Sınaq həll et', text: 'Fənni seç və sınağı tamamla' },
+  { href: '/#ferq', title: 'Nəticə hesabatı', text: 'Mövzular üzrə faizlə nəticə', hash: 'ferq' },
+  { href: '/#ferq', title: 'Zəif mövzuları gör', text: 'Növbəti addımı müəyyən et', hash: 'ferq' },
 ];
 
-export default function Header({ hideAuth = false, overlay = false }) {
+const TEACHERS = [
+  { href: '/teachers', title: 'Müəllim axtar', text: 'Fənnə görə müəllim seç' },
+  { href: '/register/teacher', title: 'Müəllim kimi qoşul', text: 'Sınaq yarat, şagird nəticələrini izlə' },
+];
+
+function Chevron() {
+  return (
+    <svg className="epn-chev" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" />
+    </svg>
+  );
+}
+
+export default function Header({ hideAuth = false }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { t } = useLocale();
-  const [open, setOpen] = useState(false);
-  const [shown, setShown] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
-  const menuId = 'hp-mobile-nav';
-  const showBack = location.pathname !== '/';
+  const menuId = useId();
+  const searchId = useId();
+  const [solid, setSolid] = useState(false);
+  const [openMenu, setOpenMenu] = useState(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
-    if (!overlay) return undefined;
-    const onScroll = () => setScrolled(window.scrollY > 12);
+    const onScroll = () => setSolid(window.scrollY > 40);
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
-  }, [overlay]);
+  }, []);
 
   useEffect(() => {
-    if (open) {
-      setShown(true);
-      const previous = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
-      return () => {
-        document.body.style.overflow = previous;
-      };
-    }
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const timer = setTimeout(() => setShown(false), reduce ? 0 : 220);
-    return () => clearTimeout(timer);
-  }, [open]);
+    const locked = menuOpen || searchOpen;
+    document.body.classList.toggle('epn-lock', locked);
+    return () => document.body.classList.remove('epn-lock');
+  }, [menuOpen, searchOpen]);
 
   useEffect(() => {
     const onKey = (event) => {
-      if (event.key === 'Escape') setOpen(false);
-    };
-    const onResize = () => {
-      if (window.matchMedia('(min-width: 768px)').matches) setOpen(false);
+      if (event.key !== 'Escape') return;
+      setOpenMenu(null);
+      setSearchOpen(false);
+      setMenuOpen(false);
     };
     window.addEventListener('keydown', onKey);
-    window.addEventListener('resize', onResize);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('resize', onResize);
-    };
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const close = () => setOpen(false);
-  const goBack = () => {
-    close();
-    if (location.key !== 'default') navigate(-1);
-    else navigate('/');
-  };
-  const goLink = (item) => (event) => {
-    if (!item.hash) {
-      close();
-      return;
-    }
+  const goHash = (hash) => (event) => {
+    if (!hash) return;
     event.preventDefault();
-    event.stopPropagation();
-    close();
+    setOpenMenu(null);
+    setMenuOpen(false);
+    setSearchOpen(false);
     if (location.pathname !== '/') {
-      goToHash(navigate, item.hash);
+      goToHash(navigate, hash);
       return;
     }
-    if (location.hash !== `#${item.hash}`) {
-      navigate({ pathname: '/', hash: `#${item.hash}` }, { replace: true });
+    if (location.hash !== `#${hash}`) {
+      navigate({ pathname: '/', hash: `#${hash}` }, { replace: true });
     }
-    window.setTimeout(() => scrollToHash(item.hash), 30);
+    window.setTimeout(() => scrollToHash(hash), 30);
   };
-  const bar = overlay && !scrolled && !open ? 'hp-header-overlay' : '';
+
+  const submitSearch = (event) => {
+    event.preventDefault();
+    const q = query.trim();
+    setSearchOpen(false);
+    setMenuOpen(false);
+    navigate(q ? `/teachers?q=${encodeURIComponent(q)}` : '/teachers');
+  };
+
+  const toggleDrop = (key) => {
+    setOpenMenu((current) => (current === key ? null : key));
+  };
 
   return (
-    <header className={`hp-header sticky top-0 z-40 ${bar} ${open || shown ? 'is-open' : ''} ${showBack ? 'has-back' : ''}`}>
-      <div className={`hp-nav-shell ${open ? 'is-open' : ''}`}>
-        <div className="hp-header-bar">
-          <div className="hp-header-start">
-            {showBack ? (
-              <button type="button" className="hp-header-icon hp-header-back" aria-label="Geri" onClick={goBack}>
-                <ArrowLeft size={18} />
-              </button>
-            ) : null}
-            <Link to="/" className="hp-brand" onClick={close}>
-              <BrandLogo showName={false} size={30} />
-              <span className="hp-wordmark">Exam<span>Pulse</span></span>
-            </Link>
-          </div>
+    <>
+      <header className={`epn-header ${solid ? 'is-solid' : ''}`}>
+        <div className="epn-bar">
+          <Link to="/" className="epn-brand" aria-label="ExamPulse ana səhifə" onClick={() => setMenuOpen(false)}>
+            <BrandLogo showName={false} size={52} />
+            <span className="epn-wm">
+              <i />
+              <span><b>Exam</b><b>Pulse</b></span>
+            </span>
+          </Link>
 
-          <nav className="hp-desktop-nav" aria-label="İctimai menyu">
-            {LINKS.map((item) => (
-              <Link key={item.labelKey} to={item.href} onClick={goLink(item)}>
-                {t(item.labelKey)}
-              </Link>
-            ))}
+          <nav className="epn-main" aria-label="Əsas naviqasiya">
+            <ul>
+              <li
+                className={`epn-item ${openMenu === 'how' ? 'is-open' : ''}`}
+                onMouseEnter={() => setOpenMenu('how')}
+                onMouseLeave={() => setOpenMenu((current) => (current === 'how' ? null : current))}
+              >
+                <button type="button" aria-expanded={openMenu === 'how'} aria-haspopup="true" onClick={() => toggleDrop('how')}>
+                  Necə işləyir
+                  <Chevron />
+                </button>
+                <div className="epn-drop">
+                  {HOW.map((item) => (
+                    <Link key={item.title} to={item.href} onClick={item.hash ? goHash(item.hash) : () => setOpenMenu(null)}>
+                      <strong>{item.title}</strong>
+                      <span>{item.text}</span>
+                    </Link>
+                  ))}
+                </div>
+              </li>
+              <li
+                className={`epn-item ${openMenu === 'teachers' ? 'is-open' : ''}`}
+                onMouseEnter={() => setOpenMenu('teachers')}
+                onMouseLeave={() => setOpenMenu((current) => (current === 'teachers' ? null : current))}
+              >
+                <button type="button" aria-expanded={openMenu === 'teachers'} aria-haspopup="true" onClick={() => toggleDrop('teachers')}>
+                  Müəllim tap
+                  <Chevron />
+                </button>
+                <div className="epn-drop">
+                  {TEACHERS.map((item) => (
+                    <Link key={item.title} to={item.href} onClick={() => setOpenMenu(null)}>
+                      <strong>{item.title}</strong>
+                      <span>{item.text}</span>
+                    </Link>
+                  ))}
+                </div>
+              </li>
+              <li className="epn-item">
+                <Link to="/#elaqe" onClick={goHash('elaqe')}>Əlaqə</Link>
+              </li>
+            </ul>
           </nav>
 
-          <div className="hp-header-actions">
-            {hideAuth ? null : (
-              <>
-                <Link to="/login" className="hp-header-login">{t('auth.login')}</Link>
-                <Link to="/register" className="hp-header-register">
-                  {t('auth.register')}
-                  <ChevronRight size={16} aria-hidden="true" />
-                </Link>
-              </>
-            )}
+          <div className="epn-tools">
             <button
               type="button"
-              className="hp-header-icon hp-header-menu"
-              aria-expanded={open}
-              aria-controls={menuId}
-              aria-label={open ? 'Menyunu bağla' : 'Menyu'}
-              onClick={() => setOpen((value) => !value)}
+              className="epn-icon"
+              aria-label="Axtarış"
+              aria-expanded={searchOpen}
+              aria-controls={searchId}
+              onClick={() => {
+                setSearchOpen((open) => !open);
+                setOpenMenu(null);
+              }}
             >
-              {open ? <X size={18} /> : <Menu size={18} />}
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-4-4" />
+              </svg>
+            </button>
+            {hideAuth ? null : <Link to="/login" className="epn-signin">Daxil ol</Link>}
+            {hideAuth ? null : <Link to="/register" className="epn-cta">Qeydiyyat</Link>}
+            <button
+              type="button"
+              className="epn-icon epn-burger"
+              aria-label="Menyunu aç"
+              aria-expanded={menuOpen}
+              aria-controls={menuId}
+              onClick={() => {
+                setMenuOpen(true);
+                setSearchOpen(false);
+                setOpenMenu(null);
+              }}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <path d="M4 7h16M4 12h16M4 17h16" />
+              </svg>
             </button>
           </div>
         </div>
+      </header>
 
-        {shown ? (
-          <nav
-            id={menuId}
-            className={`hp-mobile-nav ${open ? 'is-open' : ''}`}
-            aria-label="İctimai menyu"
-          >
-            {LINKS.map((item) => (
-              <Link key={item.labelKey} to={item.href} onClick={goLink(item)}>
-                <span>{t(item.labelKey)}</span>
-                <ChevronRight size={16} aria-hidden="true" />
-              </Link>
-            ))}
-            {hideAuth ? null : (
-              <div className="hp-mobile-auth">
-                <Link to="/login" className="hp-mobile-login" onClick={close}>{t('auth.login')}</Link>
-                <Link to="/register" className="hp-header-register" onClick={close}>
-                  {t('auth.register')}
-                  <ChevronRight size={16} aria-hidden="true" />
-                </Link>
-              </div>
-            )}
-          </nav>
-        ) : null}
+      {searchOpen ? (
+        <div className="epn-search" id={searchId}>
+          <form onSubmit={submitSearch} role="search">
+            <label className="epn-sr" htmlFor={`${searchId}-input`}>Axtarış</label>
+            <div className="epn-search-field">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-4-4" />
+              </svg>
+              <input
+                id={`${searchId}-input`}
+                type="search"
+                value={query}
+                placeholder="Fənn, mövzu və ya müəllim axtar"
+                autoFocus
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </div>
+            <button type="submit" className="epn-search-go">
+              Nəticələrə bax
+              <span aria-hidden="true">→</span>
+            </button>
+          </form>
+          <button type="button" className="epn-search-close" onClick={() => setSearchOpen(false)}>Bağla</button>
+        </div>
+      ) : null}
+
+      <div className={`epn-menu ${menuOpen ? 'is-open' : ''}`} id={menuId} role="dialog" aria-modal="true" aria-label="Menyu" hidden={!menuOpen}>
+        <div className="epn-menu-top">
+          <Link to="/" className="epn-brand" aria-label="ExamPulse" onClick={() => setMenuOpen(false)}>
+            <BrandLogo showName={false} size={48} />
+            <span className="epn-wm epn-wm-stay">
+              <i />
+              <span><b>Exam</b><b>Pulse</b></span>
+            </span>
+          </Link>
+          <button type="button" className="epn-icon epn-close" aria-label="Menyunu bağla" onClick={() => setMenuOpen(false)}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M5 5l14 14M19 5 5 19" />
+            </svg>
+          </button>
+        </div>
+        <div className="epn-menu-big">
+          <div>
+            <Link to="/#ferq" onClick={goHash('ferq')}>Necə işləyir</Link>
+            <Link to="/teachers" onClick={() => setMenuOpen(false)}>Müəllim tap</Link>
+            <Link to="/#imkanlar" onClick={goHash('imkanlar')}>Fənnlər</Link>
+            <Link to="/#elaqe" onClick={goHash('elaqe')}>Əlaqə</Link>
+          </div>
+          <div className="epn-menu-side">
+            {hideAuth ? null : <Link to="/login" onClick={() => setMenuOpen(false)}>Daxil ol</Link>}
+            <Link to="/register/teacher" onClick={() => setMenuOpen(false)}>Müəllim kimi qoşul</Link>
+            {hideAuth ? null : <Link to="/register" className="epn-cta" onClick={() => setMenuOpen(false)}>Qeydiyyat</Link>}
+          </div>
+        </div>
       </div>
-    </header>
+    </>
   );
 }

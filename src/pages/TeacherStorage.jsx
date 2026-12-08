@@ -628,7 +628,7 @@ export default function TeacherStorage() {
             <div className="an-submit">
               <div>
                 <b>Bu göndəriş · {quizCount} quiz · {quizTotal} sual</b>
-                <span>{gradeLabel(prefs.grade)} sinif · {prefs.kind} · Azərbaycan · {requestCost} qəpik</span>
+                <span>{gradeLabel(prefs.grade)} sinif · {prefs.kind} · Azərbaycan</span>
               </div>
               <button className="an-btn" type="submit" disabled={!unlocked || sending || requestCost <= 0 || overBudget}>
                 {sending ? 'Göndərilir...' : 'Quiz tələb et'}

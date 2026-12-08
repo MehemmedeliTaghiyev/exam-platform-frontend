@@ -219,6 +219,14 @@ export function markStorageRequestSeen(user, id) {
   return next;
 }
 
+export function markAllStorageRequestsSeen(user) {
+  if (!user?.id) return [];
+  const next = teacherTokenRequests(user).map((row) => ({ ...row, seen: true }));
+  writeJson(requestsKey(user.id), next);
+  emitTokens();
+  return next;
+}
+
 export async function requestStorageExam(user, _mix, extras = {}) {
   const kind = String(extras.kind || 'Sınaq');
   const standardCount = Math.max(1, Math.round(Number(extras.standardCount) || 1));

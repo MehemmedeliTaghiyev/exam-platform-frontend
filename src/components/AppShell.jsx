@@ -26,7 +26,7 @@ import { isNativeApp } from '../lib/runtime';
 import { normalizeRole, classNames } from '../lib/utils';
 import { useLocale } from '../context/LocaleContext';
 import { releaseOpenGroupStudents, releasePendingTeachers } from '../lib/examApi';
-import { useTeacherTokens } from '../lib/tokens';
+import { teacherTokenRequests, TOKEN_EVENT, useTeacherTokens } from '../lib/tokens';
 import { useStudentWallet } from '../lib/studentWallet';
 import BrandLogo from './BrandLogo';
 import MonthlyExamAd from './MonthlyExamAd';
@@ -46,6 +46,7 @@ const navByRole = {
   Teacher: [
     { to: '/teacher', labelKey: 'nav.exams', icon: BookOpen, end: true },
     { to: '/teacher/storage', labelKey: 'nav.storage', icon: Archive },
+    { to: '/teacher/notifications', labelKey: 'nav.alerts', icon: Bell, badge: true },
     { to: '/teacher/weak', labelKey: 'nav.weak', icon: TrendingDown },
     { to: '/teacher/new-students', labelKey: 'nav.newStudents', icon: UserPlus },
     { to: '/teacher/users', labelKey: 'nav.access', icon: KeyRound },
@@ -66,6 +67,7 @@ const navByRole = {
     { to: '/admin/users', labelKey: 'nav.accounts', icon: KeyRound },
     { to: '/teacher', labelKey: 'nav.exams', icon: BookOpen, end: true, activeWhen: isAdminExamNav },
     { to: '/teacher/storage', labelKey: 'nav.storage', icon: Archive },
+    { to: '/teacher/notifications', labelKey: 'nav.alerts', icon: Bell, badge: true },
     { to: '/teacher/weak', labelKey: 'nav.weak', icon: TrendingDown },
     { to: '/teacher/cabinet', labelKey: 'nav.cabinet', icon: Users },
     { to: '/teacher/ai', labelKey: 'nav.ai', icon: Sparkles, soon: !AI_FEATURE_OPEN },
@@ -83,6 +85,7 @@ const studentMobileNav = [
 const teacherMobileNav = [
   { to: '/teacher', labelKey: 'nav.exam', icon: BookOpen, end: true },
   { to: '/teacher/storage', labelKey: 'nav.storage', icon: Archive },
+  { to: '/teacher/notifications', labelKey: 'nav.alerts', icon: Bell, badge: true },
   { to: '/teacher/weak', labelKey: 'nav.weakShort', icon: TrendingDown },
   { to: '/teacher/new-students', labelKey: 'nav.students', icon: UserPlus },
   { to: '/teacher/cabinet', labelKey: 'nav.cabinet', icon: Users },
@@ -93,6 +96,7 @@ const adminMobileNav = [
   { to: '/admin/teachers', labelKey: 'nav.teacher', icon: Mail },
   { to: '/teacher', labelKey: 'nav.exam', icon: BookOpen, end: true, activeWhen: isAdminExamNav },
   { to: '/teacher/storage', labelKey: 'nav.storage', icon: Archive },
+  { to: '/teacher/notifications', labelKey: 'nav.alerts', icon: Bell, badge: true },
   { to: '/teacher/cabinet', labelKey: 'nav.cabinet', icon: Users },
 ];
 
@@ -129,6 +133,7 @@ export default function AppShell({ title, children, mainClassName = '', action =
   const role = normalizeRole(user?.role);
   const paper = tone === 'paper';
   const [menuOpen, setMenuOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
   const tokens = useTeacherTokens(user);
   const wallet = useStudentWallet(user);
   const [pushAsk, setPushAsk] = useState(() => !onLeaveExam && notificationPermission() === 'default');
@@ -147,9 +152,19 @@ export default function AppShell({ title, children, mainClassName = '', action =
   useEffect(() => {
     setMenuOpen(false);
   }, [location.pathname]);
+  useEffect(() => {
+    if (!user?.id || (role !== 'Teacher' && role !== 'Admin')) {
+      setUnread(0);
+      return undefined;
+    }
+    const refresh = () => setUnread(teacherTokenRequests(user).filter((row) => !row.seen).length);
+    refresh();
+    window.addEventListener(TOKEN_EVENT, refresh);
+    return () => window.removeEventListener(TOKEN_EVENT, refresh);
+  }, [user, role]);
   const links = (navByRole[role] || navByRole.Student).filter((item) => {
     if (user?.practice) {
-      return item.to === '/teacher' || item.to === '/teacher/storage' || item.to === '/teacher/weak' || item.to === '/teacher/cabinet' || item.to === '/teacher/new-students' || item.to === '/admin' || item.to === '/admin/teachers' || item.to === '/admin/users' || item.to === '/admin/exams' || item.to === '/student' || item.to === '/student/syllabus' || item.to === '/student/public' || item.to === '/student/teachers' || item.to === '/student/republic' || item.to === '/student/account' || item.to === '/student/wallet' || item.to === '/student/weekend' || item.to === '/teacher/ai';
+      return item.to === '/teacher' || item.to === '/teacher/storage' || item.to === '/teacher/notifications' || item.to === '/teacher/weak' || item.to === '/teacher/cabinet' || item.to === '/teacher/new-students' || item.to === '/admin' || item.to === '/admin/teachers' || item.to === '/admin/users' || item.to === '/admin/exams' || item.to === '/student' || item.to === '/student/syllabus' || item.to === '/student/public' || item.to === '/student/teachers' || item.to === '/student/republic' || item.to === '/student/account' || item.to === '/student/wallet' || item.to === '/student/weekend' || item.to === '/teacher/ai';
     }
     return true;
   });
@@ -215,6 +230,7 @@ export default function AppShell({ title, children, mainClassName = '', action =
                 <NavLink key={item.to} to={item.to} end={item.end} onClick={guardNav} className={(state) => itemClass(item, state)}>
                   <Icon size={18} />
                   {t(item.labelKey)}
+                  {item.badge && unread > 0 ? <span className="shell-badge">{unread > 99 ? '99' : unread}</span> : null}
                 </NavLink>
               );
             })}
@@ -330,6 +346,7 @@ export default function AppShell({ title, children, mainClassName = '', action =
             >
               <Icon size={18} />
               {t(item.labelKey)}
+              {item.badge && unread > 0 ? <span className="shell-badge">{unread > 99 ? '99' : unread}</span> : null}
             </NavLink>
           );
         })}

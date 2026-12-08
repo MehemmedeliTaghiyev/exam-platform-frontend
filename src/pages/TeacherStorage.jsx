@@ -2,30 +2,20 @@ import { useContext, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import AppShell from '../components/AppShell';
-import { EmptyState } from '../components/ui';
 import { attachQuestionsToExam, createExam, fetchExam, fetchExams, fetchQuestions, paperQuestionsOf, updateExam } from '../lib/examApi';
 import { practiceTeacherExams } from '../lib/practice';
 import { errorMessage, isClientGeneratedExamId, resolveExamStatus } from '../lib/utils';
 import { localDb } from '../lib/localDb';
-import {
-  canUseStorageSelection,
-  STORAGE_PRICE,
-  STORAGE_PRICE_BLOK,
-  WATERMARK_PRICE,
-} from '../lib/storageAccess';
-import { Bell, Club, Download, Droplet, Eye, Gift, Minus, Package, Plus } from 'lucide-react';
+import { canUseStorageSelection } from '../lib/storageAccess';
+import { Download, Eye, Minus, Plus } from 'lucide-react';
 import { PREFERENCE_OPTIONS, defaultPreferences, driveDownloadUrl, driveViewUrl, gradeLabel, kindsForGrade, packLatexSource, teacherSubjectOf } from '../lib/storageCatalog';
 import { loadQuizCatalog } from '../lib/quizPipeline';
 import { compileLatexPdf, saveAndOpenPdf } from '../lib/latexPdf';
 import { buildExamPaperPdf, openExamPaperPrint } from '../lib/examPaperPdf';
 import { showPdfBlobOverlay } from '../lib/pdfOverlay';
-import LatexText from '../components/LatexText';
 import { canShareExamPublic, isMixedExamKind, resolvedShareVisibility, withMixedMark } from '../lib/syllabus';
 import {
-  markStorageRequestSeen,
   requestStorageExam,
-  teacherTokenRequests,
-  KIND_TOKEN_COSTS,
   tokenCostForStorageOrder,
   useTeacherTokens,
   WEEKLY_TOKENS,
@@ -53,87 +43,6 @@ function resolveTeacherSubject(user) {
   return teacherSubjectOf(user) || localDb.getTeacherSubject(user?.id, user?.email) || 'Riyaziyyat';
 }
 
-function Seg({ options, value, onChange }) {
-  return (
-    <div className="flex rounded-full bg-[#12141a] p-1">
-      {options.map(([id, label, locked]) => {
-        const on = String(value) === String(id);
-        return (
-          <button
-            key={id}
-            type="button"
-            disabled={Boolean(locked)}
-            title={locked ? 'Tezliklə' : undefined}
-            onClick={() => {
-              if (locked) return;
-              onChange(id);
-            }}
-            className={`min-h-10 flex-1 rounded-full px-1.5 text-[12px] font-extrabold sm:px-2 sm:text-[13px] ${
-              locked
-                ? 'cursor-not-allowed text-white/25'
-                : on
-                  ? 'bg-[#7c6aff] text-white'
-                  : 'text-white/40'
-            }`}
-          >
-            {label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function ShareChoice({ active, children, onClick, disabled = false }) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      title={disabled ? 'Qarışıq sınaq yalnız öz tələbələrlə paylaşılır' : undefined}
-      onClick={onClick}
-      className={`min-h-10 flex-1 rounded-full px-2 text-[13px] font-extrabold ${
-        disabled
-          ? 'cursor-not-allowed text-white/25'
-          : active ? 'bg-[#7c6aff] text-white' : 'text-white/40'
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
-function Stepper({ label, hint, value, onChange }) {
-  const n = Math.max(0, Number(value) || 0);
-  return (
-    <div className="flex items-center justify-between gap-3 py-2.5 min-[768px]:flex-col min-[768px]:items-stretch min-[768px]:rounded-[20px] min-[768px]:bg-[#12141a] min-[768px]:px-4 min-[768px]:py-4">
-      <div>
-        <p className="text-[17px] font-black">{label}</p>
-        <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-[#f0b429]">
-          <Club size={11} fill="currentColor" /> {hint}
-        </p>
-      </div>
-      <div className="flex items-center gap-2 min-[768px]:mt-3 min-[768px]:justify-between">
-        <button
-          type="button"
-          aria-label="Azalt"
-          onClick={() => onChange(Math.max(0, n - 1))}
-          className="grid h-10 w-10 place-items-center rounded-full bg-[#12141a] text-white/80 ring-1 ring-white/10 min-[768px]:bg-[#171a22]"
-        >
-          <Minus size={16} />
-        </button>
-        <span className="w-6 text-center text-lg font-black tabular-nums">{n}</span>
-        <button
-          type="button"
-          aria-label="Artır"
-          onClick={() => onChange(n + 1)}
-          className="grid h-10 w-10 place-items-center rounded-full bg-[#7c6aff] text-white"
-        >
-          <Plus size={16} />
-        </button>
-      </div>
-    </div>
-  );
-}
 
 export default function TeacherStorage() {
   const { user } = useContext(AuthContext);
@@ -154,7 +63,7 @@ export default function TeacherStorage() {
   const [payWall, setPayWall] = useState(false);
   const [sending, setSending] = useState(false);
   const [downloadId, setDownloadId] = useState('');
-  const [allNotes, setAllNotes] = useState(false);
+  const [toast, setToast] = useState('');
   const [catalog, setCatalog] = useState({ packs: [], weekly: [], connected: false });
   const [arrivedFilter, setArrivedFilter] = useState('all'); // all | today | week | month
   const tokens = useTeacherTokens(user);
@@ -222,7 +131,6 @@ export default function TeacherStorage() {
     ? (user?.practice ? WEEKLY_TOKENS : Number.POSITIVE_INFINITY)
     : Number(tokens.balance || 0);
   const overBudget = Number.isFinite(availableJetons) && requestCost > availableJetons;
-  const requests = teacherTokenRequests(user);
   // Yalançı həftəlik «pipeline» kartları göstərilmir — yalnız real weekly.
   const quizzes = catalog.connected ? (catalog.weekly || []) : [];
 
@@ -331,6 +239,12 @@ export default function TeacherStorage() {
     document.documentElement.classList.toggle('jeton-over', overBudget);
     return () => document.documentElement.classList.remove('jeton-over');
   }, [overBudget]);
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const id = window.setTimeout(() => setToast(''), 2400);
+    return () => window.clearTimeout(id);
+  }, [toast]);
 
   const setPref = (key, value) => setPrefs((prev) => ({ ...prev, [key]: value }));
 
@@ -555,6 +469,7 @@ export default function TeacherStorage() {
         if (n > 1) {
           setError(`${n} quiz hazırdır (hər biri ${per} sual). İlk PDF açıldı, qalanı Anbardan yükləyin.`);
         }
+        setToast('Sorğu göndərildi. Hazır olanda Bildirişlər bölməsində görünəcək.');
       } catch {
         setError('Sınaq Anbara düşdü, amma PDF indilik açıla bilmədi — «PDF yüklə» ilə yenidən cəhd edin.');
       }
@@ -590,24 +505,6 @@ export default function TeacherStorage() {
     const m = SINAQ_LEVEL_MIX.orta;
     return `Sınaq daxili bölgü: ~${m.asan} asan · ${m.orta} orta · ${m.çətin} çətin (cəm 25).`;
   })();
-  const kindTokenCost = (() => {
-    const raw = String(prefs.kind || '').toLocaleLowerCase('az');
-    if (/blok/.test(raw)) return KIND_TOKEN_COSTS.blok;
-    if (/burax/.test(raw)) return KIND_TOKEN_COSTS.buraxılış;
-    return KIND_TOKEN_COSTS.sınaq;
-  })();
-  const notes = requests
-    .filter((row) => packInArrivedFilter({ at: row.at }))
-    .map((row) => ({
-      id: row.id,
-      title: row.standardCount > 0
-        ? `${row.kind || 'Quiz'} · ${row.standardCount} quiz`
-        : row.title,
-      lang: String(row.language || 'az').toUpperCase(),
-      waiting: row.status !== 'ready',
-      cost: row.cost,
-      row,
-    }));
   const weeklyPacks = useMemo(
     () => quizzes.map((quiz, index) => ({
       id: `weekly-${quiz.id || index + 1}`,
@@ -624,343 +521,191 @@ export default function TeacherStorage() {
     })),
     [quizzes, subject, prefs.grade],
   );
-  const shownNotes = allNotes ? notes : notes.slice(0, 3);
+
+  const submitOrder = (event) => {
+    event.preventDefault();
+    if (!topics.trim()) {
+      setError('Mövzu və ya interval yazın');
+      return;
+    }
+    sendRequest();
+  };
+
+  const shareLevel = (pack) => {
+    const state = shared[pack.id];
+    const sharedOut = state?.examId;
+    const vis = sharedOut ? state.visibility : state?.visibility;
+    if (vis === 'public' && sharedOut) return 'public';
+    if (vis === 'private' && sharedOut) return 'students';
+    return 'private';
+  };
+
+  const changeShare = (pack, value) => {
+    if (!unlocked || busyId) return;
+    if (value === 'students') share(pack, 'private');
+    else if (value === 'public') share(pack, 'public');
+    else keep(pack);
+  };
+
+  const quizTotal = quizCount * perPaper;
+  const readyCards = [...weeklyPacks.filter(packInArrivedFilter), ...packs];
 
   return (
-    <AppShell title="Anbar">
-      <div className="desk-page space-y-4 text-white">
-        <section className={`rounded-[28px] p-4 min-[768px]:p-6 ${overBudget ? 'bg-[#4a1d24]' : 'bg-[#171a22]'} ring-1 ring-white/[0.06]`}>
-          <p className="text-[17px] font-black">Quiz tələbi üçün jeton qiyməti</p>
-          <p className="mt-1 text-sm font-semibold text-white/45">3 tip · çətinlik seçimi yoxdur · hər kağız üçün</p>
-          <div className="mt-4 grid grid-cols-3 gap-2 min-[1100px]:max-w-xl">
-            {[
-              [KIND_TOKEN_COSTS.sınaq, 'Sınaq'],
-              [KIND_TOKEN_COSTS.buraxılış, 'Buraxılış'],
-              [KIND_TOKEN_COSTS.blok, 'Blok'],
-            ].map(([n, label]) => (
-              <div key={label} className="rounded-[20px] bg-[#12141a] py-4 text-center ring-1 ring-white/[0.04]">
-                <p className="inline-flex items-center gap-1 text-3xl font-black tabular-nums text-[#f0b429]">
-                  {n} <Club size={16} fill="currentColor" />
-                </p>
-                <p className="mt-1 text-xs font-bold text-white/55">{label}</p>
-              </div>
-            ))}
-          </div>
-          <ul className="mt-4 grid gap-2 text-sm font-semibold text-white/70 min-[768px]:grid-cols-3">
-            <li className="flex items-center gap-2"><Gift size={16} className="text-[#f0b429]" /> Hər həftə {WEEKLY_TOKENS} qəpik</li>
-            <li className="flex items-center gap-2"><Package size={16} className="text-[#f0b429]" /> Buraxılış paketi {STORAGE_PRICE}, blok paketi {STORAGE_PRICE_BLOK} jetondur</li>
-            <li className="flex items-center gap-2"><Droplet size={16} className="text-[#f0b429]" /> Watermark +{WATERMARK_PRICE} jeton</li>
-          </ul>
-        </section>
-
-        <div className="desk-split desk-split-anbar">
+    <AppShell tone="paper" title="Anbar">
+      <div className="an-wrap">
         {!subject ? (
-          <section className="rounded-[28px] bg-[#171d27] p-4 ring-1 ring-white/10">
-            <p className="font-extrabold">Fənn hələ qeyd olunmayıb</p>
-            <p className="mt-1 text-sm font-semibold text-white/50">Anbar qeydiyyatdakı fənnə görə açılır.</p>
-            <Link to="/teacher/cabinet" className="mt-3 inline-flex text-sm font-extrabold text-[#f0b429]">
-              Kabinetə keç
-            </Link>
+          <section className="an-card">
+            <h2>Fənn hələ qeyd olunmayıb</h2>
+            <p className="an-lead">Anbar qeydiyyatdakı fənnə görə açılır.</p>
+            <Link to="/teacher/cabinet" className="an-btn">Kabinetə keç</Link>
           </section>
         ) : (
-          <section className="rounded-[28px] bg-[#171a22] p-4 ring-1 ring-white/[0.06] min-[768px]:p-5">
-            <h2 className="text-xl font-black">Quiz tələb et · PDF</h2>
-            <p className="mt-1 text-sm font-semibold text-white/45">
-              Sınaq · Buraxılış · Blok — çətinlik seçimi yoxdur. Hər kağız {perPaper} sual, sabit daxili bölgü. 10-cu sinif 9 və 11 mövzularından götürülür.
-            </p>
-            <div className="mt-4 grid gap-4 min-[768px]:grid-cols-3">
+          <form className="an-card" onSubmit={submitOrder} noValidate>
+            <h2>Quiz tələb et · PDF</h2>
+            <p className="an-lead">Sinif, imtahan növü və mövzunu seç. Hazır olan quiz aşağıdakı “Hazır imtahanlar” bölməsində görünəcək.</p>
+            <div className="an-grid">
               <div>
-                <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-white/40">Sinif</p>
-                <div className="mt-2">
-                  <Seg
-                    value={prefs.grade}
-                    onChange={(grade) => setPref('grade', grade)}
-                    options={PREFERENCE_OPTIONS.grades.map((grade) => [grade, gradeLabel(grade)])}
-                  />
-                </div>
-              </div>
-              <div>
-                <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-white/40">İmtahan növü</p>
-                <div className="mt-2">
-                  <Seg
-                    value={prefs.kind}
-                    onChange={(kind) => setPref('kind', kind)}
-                    options={allowedKinds.map((kind) => [kind, kind])}
-                  />
-                </div>
-              </div>
-              <div>
-                <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-white/40">Dil</p>
-                <div className="mt-2">
-                  <Seg
-                    value={language}
-                    onChange={() => {}}
-                    options={[
-                      ['az', 'Azərbaycan'],
-                      ['ru', 'Rus · tezliklə', true],
-                      ['en', 'İngilis · tezliklə', true],
-                    ]}
-                  />
-                </div>
-              </div>
-            </div>
-            <div className="mt-3 min-[768px]:mt-4 min-[768px]:max-w-sm">
-              <Stepper
-                label={`${prefs.kind} quiz`}
-                hint={`${kindTokenCost} / quiz · ${perPaper} sual`}
-                value={standardCount}
-                onChange={(n) => setStandardCount(Math.max(1, n))}
-              />
-              <p className="mt-2 text-xs font-semibold text-white/40">{kindMixHint}</p>
-            </div>
-            {prefs.kind === 'Sınaq' ? (
-              <div className="mt-4">
-                <label className="block text-[11px] font-extrabold uppercase tracking-[0.16em] text-white/40">
-                  Mövzu və ya interval
-                </label>
-                <input
-                  value={topics}
-                  onChange={(e) => setTopics(e.target.value)}
-                  placeholder="Üçbucaqlar;Faiz"
-                  list="anbar-topic-suggestions"
-                  className="mt-2 h-12 w-full rounded-[18px] bg-[#12141a] px-4 text-sm font-semibold text-white outline-none ring-1 ring-white/10"
-                />
-                <datalist id="anbar-topic-suggestions">
-                  {calendarTopicSuggestions(prefs.grade).map((title) => (
-                    <option key={title} value={title} />
+                <label className="an-lbl" htmlFor="an-grade">Sinif</label>
+                <select id="an-grade" value={prefs.grade} onChange={(e) => setPref('grade', e.target.value)}>
+                  {PREFERENCE_OPTIONS.grades.map((grade) => (
+                    <option key={grade} value={grade}>{gradeLabel(grade)} sinif</option>
+
                   ))}
-                </datalist>
-                <p className="mt-2 text-xs font-semibold text-white/40">
-                  Bir neçə mövzu üçün nöqtəli vergül: Üçbucaqlar;Nisbət. Tənasüb. Faiz
-                </p>
+                </select>
               </div>
-            ) : null}
-            <div className="mt-4 flex items-center gap-3">
-              <div className="min-w-0 flex-1 rounded-[22px] bg-[#12141a] px-4 py-3">
-                <p className="text-xs font-semibold text-white/45">
-                  Bu göndəriş · {quizCount} quiz · {quizCount * perPaper} sual
-                </p>
-                <p className={`mt-1 inline-flex items-center gap-1 text-3xl font-black tabular-nums ${overBudget ? 'text-[#fb7185]' : 'text-[#f0b429]'}`}>
-                  {requestCost} <Club size={18} fill="currentColor" />
-                </p>
+              <div>
+                <label className="an-lbl" htmlFor="an-kind">İmtahan növü</label>
+                <select id="an-kind" value={prefs.kind} onChange={(e) => setPref('kind', e.target.value)}>
+                  {allowedKinds.map((kind) => (
+                    <option key={kind} value={kind}>{kind}</option>
+                  ))}
+                </select>
               </div>
-              <button
-                type="button"
-                disabled={!unlocked || sending || requestCost <= 0}
-                onClick={sendRequest}
-                className={`shrink-0 rounded-full px-5 py-4 text-sm font-extrabold disabled:opacity-50 ${
-                  overBudget
-                    ? 'bg-[#3a3230] text-white/35 shadow-inner'
-                    : 'bg-[#7c6aff] text-white'
-                }`}
-              >
+              <div>
+                <label className="an-lbl" htmlFor="an-lang">Dil</label>
+                <select id="an-lang" value={language} onChange={() => {}}>
+                  <option value="az">Azərbaycan</option>
+                  <option value="ru" disabled>Rus · tezliklə</option>
+                  <option value="en" disabled>İngilis · tezliklə</option>
+                </select>
+              </div>
+            </div>
+            <div className="an-qty">
+              <div>
+                <h3>{prefs.kind} quiz</h3>
+                <p>{perPaper} sual</p>
+              </div>
+              <div className="an-step">
+                <button type="button" aria-label="Azalt" disabled={standardCount <= 1} onClick={() => setStandardCount((n) => Math.max(1, Number(n) - 1))}>
+                  <Minus size={18} />
+                </button>
+                <output aria-live="polite">{Math.max(1, Number(standardCount) || 1)}</output>
+                <button type="button" className="plus" aria-label="Artır" disabled={standardCount >= 10} onClick={() => setStandardCount((n) => Math.min(10, Number(n) + 1))}>
+                  <Plus size={18} />
+                </button>
+              </div>
+            </div>
+            <p className="an-note">{kindMixHint}</p>
+            <div>
+              <label className="an-lbl" htmlFor="an-topic">Mövzu və ya interval</label>
+              <input
+                id="an-topic"
+                type="text"
+                value={topics}
+                onChange={(e) => setTopics(e.target.value)}
+                placeholder="Üçbucaqlar"
+                list="anbar-topic-suggestions"
+                autoComplete="off"
+                className={error && !topics.trim() ? 'err' : undefined}
+              />
+              <datalist id="anbar-topic-suggestions">
+                {calendarTopicSuggestions(prefs.grade).map((title) => (
+                  <option key={title} value={title} />
+                ))}
+              </datalist>
+            </div>
+            <p className="an-hint">Bir neçə mövzu üçün nöqtəli vergül: Üçbucaqlar;Nisbət. Tənasüb. Faiz</p>
+            <div className="an-submit">
+              <div>
+                <b>Bu göndəriş · {quizCount} quiz · {quizTotal} sual</b>
+                <span>{gradeLabel(prefs.grade)} sinif · {prefs.kind} · Azərbaycan · {requestCost} qəpik</span>
+              </div>
+              <button className="an-btn" type="submit" disabled={!unlocked || sending || requestCost <= 0 || overBudget}>
                 {sending ? 'Göndərilir...' : 'Quiz tələb et'}
               </button>
             </div>
-            {error ? <p className="mt-3 text-sm font-semibold text-[#fb7185]">{error}</p> : null}
-            {payWall ? (
-              <p className="mt-3 text-sm font-semibold text-[#f0b429]">
-                Pulsuz jeton bitib.{' '}
-                <Link to="/teacher/cabinet#odenis" className="underline">Ödənişə keç</Link>
+            {error ? <p className="an-error">{error}</p> : null}
+            {payWall || overBudget ? (
+              <p className="an-error">
+                Qəpik çatmır.{' '}
+                <Link to="/teacher/cabinet#odenis">Ödənişə keç</Link>
               </p>
             ) : null}
-          </section>
+          </form>
         )}
 
-        <section className="rounded-[28px] bg-[#171a22] p-4 ring-1 ring-white/[0.06]">
-          <div className="flex items-center justify-between gap-3">
-            <p className="flex items-center gap-2 font-extrabold"><Bell size={16} /> Bildirişlər</p>
-            {notes.length > 3 ? (
-              <button type="button" onClick={() => setAllNotes((on) => !on)} className="text-sm font-extrabold text-white/50">
-                {allNotes ? 'Gizlət' : 'Hamsına bax'}
-              </button>
-            ) : null}
-          </div>
-          <p className="mt-1 text-sm font-semibold text-white/45">
-            Tələb etdiyiniz quizlər hazır olanda burada görünür — tarixə görə də filterləyin.
-          </p>
-          <ul className="mt-3 space-y-2">
-            {shownNotes.length ? shownNotes.map((note) => {
-              const pack = note.row?.examId
-                ? {
-                  id: note.row.id,
-                  examId: note.row.examId,
-                  title: note.row.title || note.title,
-                  subject: note.row.subject,
-                  grade: note.row.grade,
-                  kind: note.row.kind,
-                  latexSource: note.row.paper?.latexSource,
-                  questions: note.row.paper?.questions || note.row.questions,
-                  at: note.row.at,
-                }
-                : null;
-              const when = note.row?.at
-                ? new Date(note.row.at).toLocaleString('az-AZ', {
-                  day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',
-                })
-                : '';
-              return (
-              <li key={note.id} className="rounded-[20px] bg-[#12141a] px-4 py-3">
-                <button
-                  type="button"
-                  className="flex w-full items-start justify-between gap-3 text-left"
-                  onClick={() => note.row && markStorageRequestSeen(user, note.row.id)}
-                >
-                  <span>
-                    <span className="block font-extrabold leading-snug">{note.title}</span>
-                    {when ? <span className="mt-1 block text-xs font-semibold text-white/40">{when}</span> : null}
-                    <span className="mt-2 inline-flex items-center gap-2">
-                      <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-extrabold text-white/70">{note.lang}</span>
-                      {note.waiting ? (
-                        <span className="rounded-full bg-[#f0b429]/15 px-2 py-0.5 text-[11px] font-extrabold text-[#f0b429]">Gözlənilir</span>
-                      ) : (
-                        <span className="rounded-full bg-[#7c6aff]/20 px-2 py-0.5 text-[11px] font-extrabold text-[#b4abff]">{note.cost} jeton · PDF</span>
-                      )}
-                    </span>
-                  </span>
-                </button>
-                {!note.waiting && pack ? (
-                  <div className="mt-3 grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      disabled={!unlocked}
-                      onClick={() => openPdf(pack)}
-                      className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-[#7c6aff] text-xs font-extrabold text-white disabled:opacity-50"
-                    >
-                      <Eye size={14} /> PDF-ə bax
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!unlocked || Boolean(downloadId)}
-                      onClick={() => downloadPack(pack)}
-                      className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-white/10 text-xs font-extrabold text-white disabled:opacity-50"
-                    >
-                      <Download size={14} /> PDF yüklə
-                    </button>
-                  </div>
-                ) : null}
-                {note.row?.paper?.questions?.slice(0, 4).map((q, qi) => (
-                  <div key={q.id || qi} className="mt-2 text-xs font-medium text-white/70">
-                    <LatexText text={q.latex || q.text} />
-                  </div>
-                ))}
-              </li>
-              );
-            }) : (
-              <li className="rounded-[20px] bg-[#1c2430] px-4 py-3 text-sm font-semibold text-white/40">
-                Hələ bildiriş yoxdur.
-              </li>
-            )}
-          </ul>
-        </section>
-        </div>
-
-        <section>
-          <h2 className="text-2xl font-black tracking-tight">Hazır imtahanlar</h2>
-          <p className="mt-1 text-sm font-semibold text-white/45">PDF-ə bax, yüklə və paylaşım səviyyəsini seç.</p>
-          <div className="mt-3 mb-4 flex flex-wrap gap-2">
-            {[
-              ['all', 'Hamısı'],
-              ['today', 'Bu gün'],
-              ['week', '7 gün'],
-              ['month', '30 gün'],
-            ].map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setArrivedFilter(id)}
-                className={`rounded-full px-3 py-1.5 text-sm font-extrabold ${
-                  arrivedFilter === id
-                    ? 'bg-[#7c6aff] text-white'
-                    : 'bg-[#12141a] text-white/55 ring-1 ring-white/[0.06]'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {subject && !packs.length && !weeklyPacks.length ? (
-            <EmptyState
-              title="Hələ real sınaq yoxdur"
-              text="Yuxarıdan «Quiz tələb et» ilə bankdan PDF yığın. Yalançı nümunə imtahanlar silinib."
-            />
-          ) : null}
-          <div className="grid gap-3 min-[768px]:grid-cols-2 min-[1100px]:grid-cols-3">
-            {[...weeklyPacks.filter(packInArrivedFilter), ...packs].map((pack) => {
-              const state = shared[pack.id];
-              const sharedOut = state?.examId;
-              const vis = sharedOut ? state.visibility : state?.visibility;
+        <section className="an-ready" id="ready" aria-labelledby="an-ready-title">
+          <h2 id="an-ready-title">Hazır imtahanlar</h2>
+          <p>PDF-ə bax, yüklə və paylaşım səviyyəsini seç.</p>
+          <div className="an-exams">
+            {readyCards.length ? readyCards.map((pack) => {
               const mixed = packIsMixed(pack);
+
               const arrived = formatArrived(pack);
               const shortTitle = pack.weeklyGift
                 ? (pack.title || 'Həftəlik sınaq')
                 : (pack.examId || pack.latexSource)
                   ? (pack.title || pack.kind)
                   : `${pack.kind} ${String(pack.id).split('-').pop() || ''}`.trim();
+              const level = shareLevel(pack);
               return (
-                <article key={pack.id} className="rounded-[26px] bg-[#171a22] p-4 ring-1 ring-white/[0.06]">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      {pack.weeklyGift ? (
-                        <span className="mb-2 inline-flex rounded-full bg-[#7c6aff]/15 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#b4abff]">
-                          Hər həftə əlavə sınaq
-                        </span>
-                      ) : null}
-                      <p className={`text-[22px] font-black leading-none ${pack.weeklyGift ? 'mt-2' : ''}`}>{shortTitle}</p>
-                      <p className="mt-2 text-sm font-semibold text-white/45">
-                        {pack.subject} · {gradeLabel(pack.grade)} sinif · {pack.durationMinutes} dəq
-                      </p>
-                      {arrived ? (
-                        <p className="mt-1 text-xs font-bold text-[#b4abff]">Gəlib: {arrived}</p>
-                      ) : null}
-                      {mixed ? (
-                        <p className="mt-2 text-sm font-semibold text-white/50">Qarışıq sınaq · yalnız öz tələbələr</p>
-                      ) : null}
-                    </div>
-                    <span className="shrink-0 rounded-full bg-white/[0.06] px-3 py-1 text-sm font-extrabold text-white/55">
-                      {pack.totalQuestions} sual
-                    </span>
+                <article key={pack.id} className="an-ex">
+                  <div className="an-tags">
+                    <span className="an-tag">{gradeLabel(pack.grade)} sinif</span>
+                    <span className="an-tag soft">{pack.kind || 'Sınaq'}</span>
+                    <span className="an-tag soft">Azərbaycan</span>
+                    {pack.weeklyGift ? <span className="an-tag soft">Həftəlik</span> : null}
+                    <span className="an-st">Hazır</span>
                   </div>
-                  <div className="mt-4 grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      disabled={!unlocked}
-                      onClick={() => openPdf(pack)}
-                      className="inline-flex min-h-12 items-center justify-center gap-2 rounded-[18px] bg-[#7c6aff] text-sm font-extrabold text-white disabled:opacity-50"
-                    >
-                      <Eye size={16} /> PDF-ə bax
+                  <h3>{shortTitle}</h3>
+                  <p className="tp">{pack.topics || pack.subject || 'Riyaziyyat'}</p>
+                  <p className="an-meta">
+                    {pack.totalQuestions ? <span>{pack.totalQuestions} sual</span> : null}
+                    {pack.durationMinutes ? <span>{pack.durationMinutes} dəq</span> : null}
+                    {arrived ? <span>{arrived}</span> : null}
+                  </p>
+                  <div className="an-acts">
+                    <button type="button" className="an-sm" disabled={!unlocked || Boolean(downloadId)} onClick={() => openPdf(pack)}>
+                      <Eye size={16} /> PDF bax
                     </button>
-                    <button
-                      type="button"
-                      disabled={!unlocked || Boolean(downloadId)}
-                      onClick={() => downloadPack(pack)}
-                      className="inline-flex min-h-12 items-center justify-center gap-2 rounded-[18px] bg-[#12141a] text-sm font-extrabold text-[#9d93ff] ring-1 ring-white/[0.06] disabled:opacity-50"
-                    >
-                      <Download size={16} /> {downloadId === pack.id ? 'Yüklənir...' : 'PDF yüklə'}
+                    <button type="button" className="an-sm red" disabled={!unlocked || Boolean(downloadId)} onClick={() => downloadPack(pack)}>
+                      <Download size={16} /> {downloadId === pack.id ? 'Yüklənir...' : 'Yüklə'}
                     </button>
-                  </div>
-                  <p className="mt-4 text-[11px] font-extrabold uppercase tracking-[0.18em] text-white/35">Paylaşım</p>
-                  <div className="mt-2 flex rounded-full bg-[#12141a] p-1">
-                    <ShareChoice active={vis === 'held'} onClick={() => unlocked && keep(pack)}>
-                      Paylaşma
-                    </ShareChoice>
-                    <ShareChoice active={vis === 'private' && Boolean(sharedOut)} onClick={() => unlocked && share(pack, 'private')}>
-                      {busyId === pack.id ? '...' : 'Şəxsi'}
-                    </ShareChoice>
-                    <ShareChoice
-                      disabled={mixed}
-                      active={!mixed && vis === 'public' && Boolean(sharedOut)}
-                      onClick={() => unlocked && !mixed && share(pack, 'public')}
+                    <select
+                      className="an-share"
+                      aria-label="Paylaşım"
+                      value={level}
+                      disabled={!unlocked || busyId === pack.id}
+                      onChange={(e) => changeShare(pack, e.target.value)}
                     >
-                      Hamı ilə
-                    </ShareChoice>
+                      <option value="private">{busyId === pack.id ? '...' : 'Özəl'}</option>
+                      <option value="students">Şagirdlərlə</option>
+                      {mixed ? null : <option value="public">Açıq</option>}
+                    </select>
+
                   </div>
                 </article>
               );
-            })}
+            }) : (
+              <div className="an-empty">
+                <b>Hələ hazır imtahan yoxdur</b>
+                Yuxarıdan «Quiz tələb et» ilə bankdan PDF yığın.
+              </div>
+            )}
           </div>
         </section>
       </div>
+      <div className={`an-toast${toast ? ' show' : ''}`} role="status">{toast}</div>
     </AppShell>
   );
 }

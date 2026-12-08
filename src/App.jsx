@@ -5,6 +5,7 @@ import Register from './pages/Register';
 import TeacherDashboard from './pages/TeacherDashboard';
 import WeakExam from './pages/WeakExam';
 import TeacherStorage from './pages/TeacherStorage';
+import TeacherNotifications from './pages/TeacherNotifications';
 import StudentDashboard from './pages/StudentDashboard';
 import ProtectedRoute from './components/ProtectedRoute';
 import QuestionBuilder from './pages/QuestionBuilder';
@@ -150,6 +151,14 @@ function App() {
         element={
           <ProtectedRoute allowedRoles={['Teacher', 'Admin']}>
             <TeacherStorage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/teacher/notifications"
+        element={
+          <ProtectedRoute allowedRoles={['Teacher', 'Admin']}>
+            <TeacherNotifications />
           </ProtectedRoute>
         }
       />

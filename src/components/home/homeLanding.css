@@ -220,27 +220,6 @@
   object-position: center 40%;
 }
 
-.ep-gift {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 24px;
-  padding: 28px 36px;
-  background: #a51c30;
-  color: #fff;
-  font-size: clamp(18px, 2vw, 24px);
-  font-weight: 600;
-}
-
-.ep-gift span:first-child {
-  font-weight: 800;
-}
-
-.ep-gift-arrow {
-  font-size: 28px;
-  justify-self: end;
-}
-
 .ep-footer {
   background: #111;
   color: #fff;
@@ -344,8 +323,7 @@
   .ep-programs-grid,
   .ep-distinct-top,
   .ep-distinct-grid,
-  .ep-footer-grid,
-  .ep-gift {
+  .ep-footer-grid {
     grid-template-columns: 1fr;
   }
 

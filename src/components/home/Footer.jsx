@@ -11,11 +11,6 @@ const LEGAL = [
 export default function Footer() {
   return (
     <footer id="elaqe">
-      <Link to="/register" className="ep-gift">
-        <span>Qeydiyyat</span>
-        <span>Çünki təhsil millətimizin gələcəyidir.</span>
-        <span className="ep-gift-arrow" aria-hidden="true">→</span>
-      </Link>
       <div className="ep-footer">
         <div className="ep-footer-grid">
           <p className="ep-footer-brand">Exam<br />Pulse</p>

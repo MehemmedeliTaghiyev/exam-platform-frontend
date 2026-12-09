@@ -12,16 +12,28 @@ export default function TeacherSyllabusPanel() {
   const navigate = useNavigate();
   const subject = teacherSubjectOf(user) || localDb.getTeacherSubject(user?.id, user?.email);
   const [exams, setExams] = useState([]);
+  const topicKey = `exampulse-cabinet-topic:${user?.id || 'me'}:${subject || ''}`;
+  const [picked, setPicked] = useState('');
 
   useEffect(() => {
     fetchExams().then(setExams).catch(() => setExams([]));
   }, [user?.id]);
+
+  useEffect(() => {
+    setPicked(window.localStorage.getItem(topicKey) || '');
+  }, [topicKey]);
 
   const mine = useMemo(
     () => exams.filter((exam) => String(exam.teacherId ?? exam.TeacherId ?? user?.id) === String(user?.id)),
     [exams, user?.id],
   );
   const state = useMemo(() => teacherSyllabusState(mine, subject), [mine, subject]);
+  const current = state.topics.find((topic) => String(topic.id) === String(picked)) || state.current;
+
+  const chooseTopic = (topic) => {
+    setPicked(String(topic.id));
+    window.localStorage.setItem(topicKey, String(topic.id));
+  };
 
   if (!subject) {
     return (
@@ -39,25 +51,30 @@ export default function TeacherSyllabusPanel() {
         <span className="cb-count">{state.done} / {state.total}</span>
       </div>
       <p className="cb-sub">{state.done}/{state.total} mövzuda sınaq paylaşılıb</p>
-      {state.current ? (
+      {current ? (
         <p className="cb-now">
-          <MapPin size={15} />
-          Hazırda: <strong>{state.current.title}</strong>
+          <MapPin size={20} />
+          Hazırda: <strong>{current.title}</strong>
         </p>
       ) : (
         <p className="cb-sub">Hələ mövzu paylaşılmayıb.</p>
       )}
       <ul className="cb-topics">
         {state.topics.map((topic) => {
-          const here = state.current?.id === topic.id;
+          const here = current?.id === topic.id;
           const shared = topic.exams.length > 0;
           return (
             <li key={topic.id} className={here ? 'here' : ''}>
-              <div className="cb-topic">
+              <button
+                type="button"
+                className="cb-topic"
+                aria-current={here ? 'true' : undefined}
+                onClick={() => chooseTopic(topic)}
+              >
                 <span>{topic.order}</span>
                 <p>{topic.title}</p>
                 <em className={shared ? 'ok' : ''}>{shared ? 'Paylaşılıb' : 'Boş'}</em>
-              </div>
+              </button>
               {shared ? (
                 <ul className="cb-exams">
                   {topic.exams.map((exam) => (

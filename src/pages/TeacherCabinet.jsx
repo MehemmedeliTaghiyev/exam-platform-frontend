@@ -1,14 +1,12 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Lock, LogOut, Moon, Plus, Trash2, UserPlus } from 'lucide-react';
+import { Lock, LogOut, Moon, Plus, UserPlus, X } from 'lucide-react';
 import AppShell from '../components/AppShell';
 import { AuthContext } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { LanguageSwitch, useLocale } from '../context/LocaleContext';
-import { Button, ConfirmDialog, Input, Modal, Textarea } from '../components/ui';
 import {
   createGroup,
-  deleteGroup,
   fetchGroups,
   fetchOwnProfile,
   fetchStudents,
@@ -41,14 +39,12 @@ export default function TeacherCabinet() {
   const navigate = useNavigate();
   const location = useLocation();
   const [groups, setGroups] = useState([]);
-  const [ask, setAsk] = useState(null);
-  const askConfirm = (text, note) => new Promise((resolve) => setAsk({ text, note, resolve }));
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [deletingId, setDeletingId] = useState(null);
   const [error, setError] = useState('');
+  const [toast, setToast] = useState('');
   const [name, setName] = useState('');
   const [number, setNumber] = useState('');
   const [schedule, setSchedule] = useState('');
@@ -121,6 +117,12 @@ export default function TeacherCabinet() {
   }, [user?.id]);
 
   useEffect(() => {
+    if (!toast) return undefined;
+    const id = window.setTimeout(() => setToast(''), 2400);
+    return () => window.clearTimeout(id);
+  }, [toast]);
+
+  useEffect(() => {
     if (location.hash !== '#odenis') return;
     setTab('profile');
     const node = document.getElementById('odenis');
@@ -133,7 +135,7 @@ export default function TeacherCabinet() {
     setSaving(true);
     setError('');
     const payload = {
-      name: name.trim(),
+      name: name.trim() || number.trim(),
       number: number.trim() || name.trim(),
       schedule,
       approvalRequired: needsApproval,
@@ -151,29 +153,12 @@ export default function TeacherCabinet() {
       setSchedule('');
       setNeedsApproval(true);
       setOpen(false);
+      setToast('Qrup yaradıldı');
       await load();
     } catch (err) {
       setError(errorMessage(err, 'Qrup saxlanılmadı.'));
     } finally {
       setSaving(false);
-    }
-  };
-
-  const removeGroup = async (group, e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (deletingId) return;
-    const label = group.number || group.name || 'qrup';
-    if (!(await askConfirm(`${label} silinsin?`, 'Tələbələr silinməyəcək, qrup siyahıdan çıxacaq.'))) return;
-    setDeletingId(group.id);
-    setError('');
-    try {
-      const next = await deleteGroup(group.id);
-      setGroups(next);
-    } catch (err) {
-      setError(errorMessage(err, 'Qrup silinmədi.'));
-    } finally {
-      setDeletingId(null);
     }
   };
 
@@ -183,19 +168,12 @@ export default function TeacherCabinet() {
     setError('');
   };
 
-  const requestSubjectChange = async () => {
-    if (!canChangeSubject) {
-      setError('Fənn artıq bir dəfə dəyişilib. Daha dəyişmək mümkün deyil.');
-      return;
-    }
-    const ok = await askConfirm(
-      'Fənni dəyişmək istəyirsiniz?',
-      'Fənni yalnız 1 dəfə dəyişə bilərsiniz. Dəyişdikdən sonra Anbar və qruplar yeni fənnə uyğunlaşacaq. Bu şansı istifadə etmək istədiyinizə əminsiniz?',
-    );
-    if (!ok) return;
+  const requestSubjectChange = () => {
+    if (!canChangeSubject || profileSaving) return;
     setSubjectDraft(profile.teachingSubject);
     setSubjectLocked(false);
-    setProfileMsg('Fənn seçimini dəyişin və «Məlumatı saxla»ya basın. Bu son şansınızdır.');
+    setProfileMsg('');
+    setError('');
   };
 
   const saveProfile = async (e) => {
@@ -248,9 +226,11 @@ export default function TeacherCabinet() {
       }
       if (subjectChanged) {
         localDb.markTeacherSubjectChangeUsed(user?.id, user?.email);
-        setProfileMsg('Fənn dəyişildi. Daha fənn dəyişmək mümkün olmayacaq.');
+        setProfileMsg('Fənn dəyişdirildi. Şans istifadə olunub.');
+        setToast('Fənn yeniləndi');
       } else {
-        setProfileMsg('Məlumat saxlanıldı.');
+        setProfileMsg('Məlumatlar yadda saxlanıldı');
+        setToast('Məlumatlar yadda saxlanıldı');
       }
       setProfile((prev) => ({ ...prev, teachingSubject: nextSubject, bio }));
       setSubjectDraft(nextSubject);
@@ -277,19 +257,13 @@ export default function TeacherCabinet() {
 
   return (
     <AppShell title="Müəllim kabineti" tone="paper">
-      <ConfirmDialog
-        open={Boolean(ask)}
-        text={ask?.text}
-        note={ask?.note}
-        onCancel={() => { ask?.resolve(false); setAsk(null); }}
-        onConfirm={() => { ask?.resolve(true); setAsk(null); }}
-      />
-
-      <section className="cb-profile">
-        <span className="cb-avatar" aria-hidden="true">{initial}</span>
-        <div className="cb-who">
-          <p>{user?.fullName || user?.email}</p>
-          <small>Müəllim</small>
+      <section className="cb-profile" aria-label="Profil">
+        <div className="cb-id">
+          <span className="cb-avatar" aria-hidden="true">{initial}</span>
+          <div className="cb-who">
+            <p>{user?.fullName || user?.email}</p>
+            <small>Müəllim</small>
+          </div>
         </div>
         <div className="cb-stats">
           <div>
@@ -329,6 +303,7 @@ export default function TeacherCabinet() {
             <h2>Qruplar və tələbələr</h2>
             <span className="cb-badge">Ümumi abunə: {totalSubscribers}</span>
           </div>
+          <div className="cb-panel">
           {groups.length === 0 ? (
             <div className="ns-empty">
               <span className="ns-ring"><UserPlus size={32} /></span>
@@ -340,45 +315,33 @@ export default function TeacherCabinet() {
             </div>
           ) : (
             <>
-              <button type="button" className="cb-create cb-create-inline" onClick={() => { setError(''); setOpen(true); }}>
-                <Plus size={16} /> Qrup yarat
-              </button>
               <ul className="ns-rows">
-                {groups.map((g, index) => {
+                {groups.map((g) => {
                   const count = g.studentCount || students.filter((s) => inGroup(s, g)).length;
-                  const subs = groupSubscriberCount({
-                    id: g.id,
-                    groupId: g.id,
-                    name: g.name || g.number,
-                    inviteCode: groupInviteSlug(g),
-                    teacherId: user?.id,
-                  });
+                  const lessons = String(g.schedule || '').split(/\n+/).map((line) => line.trim()).filter(Boolean).join(', ');
+                  const label = g.number || g.name;
                   return (
                     <li key={g.id} className="ns-row cb-grow">
                       <button type="button" className="cb-gmain" onClick={() => navigate(`/teacher/groups/${g.id}`)}>
-                        <span className="ns-av" aria-hidden="true">{g.number || index + 1}</span>
+                        <span className="ns-av" aria-hidden="true" style={String(label).length > 3 ? { fontSize: 13 } : undefined}>{label}</span>
                         <span className="ns-who">
-                          <strong>{g.name || g.number}</strong>
+                          <strong>{g.name || `Qrup ${label}`}</strong>
                           <small>
-                            Qrup №{g.number || g.name} · {count} tələbə · {subs} abunə · {groupNeedsApproval(g) ? 'İcazə lazımdır' : 'İcazəsiz'}
+                            Qrup {label} · {count} tələbə{lessons ? ` · ${lessons}` : ''}
                           </small>
                         </span>
                       </button>
-                      <button
-                        type="button"
-                        className="cb-del"
-                        disabled={deletingId === g.id}
-                        onClick={(e) => removeGroup(g, e)}
-                        aria-label="Sil"
-                      >
-                        <Trash2 size={16} />
-                      </button>
+                      <span className="cb-tag">{groupNeedsApproval(g) ? 'İcazə lazımdır' : 'Açıq qeydiyyat'}</span>
                     </li>
                   );
                 })}
               </ul>
+              <button type="button" className="cb-pill" onClick={() => { setError(''); setOpen(true); }}>
+                <Plus size={16} /> Qrup yarat
+              </button>
             </>
           )}
+          </div>
         </section>
       ) : null}
 
@@ -419,13 +382,11 @@ export default function TeacherCabinet() {
                   <p>
                     {canChangeSubject
                       ? 'Qeydiyyatda seçilib. Dəyişmək üçün yalnız 1 şansınız var.'
-                      : 'Fənn artıq bir dəfə dəyişilib — daha dəyişmək olmur.'}
+                      : 'Fənn dəyişdirildi. Şans istifadə olunub.'}
                   </p>
-                  {canChangeSubject ? (
-                    <button type="button" className="cb-outline" onClick={requestSubjectChange}>
-                      Fənni dəyiş (1 şans)
-                    </button>
-                  ) : null}
+                  <button type="button" className="cb-outline" disabled={!canChangeSubject} onClick={requestSubjectChange}>
+                    {canChangeSubject ? 'Fənni dəyiş (1 şans)' : 'Şans istifadə olunub'}
+                  </button>
                 </div>
               ) : (
                 <div className="cb-subject">
@@ -438,17 +399,9 @@ export default function TeacherCabinet() {
                       ))}
                     </select>
                   </label>
-                  <p className="cb-warn">Xəbərdarlıq: bu dəyişiklik sonuncu şansınızdır. Saxladıqdan sonra fənn kilidlənəcək.</p>
-                  <button
-                    type="button"
-                    className="cb-outline"
-                    onClick={() => {
-                      setSubjectDraft(profile.teachingSubject);
-                      setSubjectLocked(true);
-                      setProfileMsg('');
-                    }}
-                  >
-                    Ləğv et
+                  <p>Diqqət: fənni yalnız 1 dəfə dəyişmək olar.</p>
+                  <button type="button" className="cb-outline" disabled={profileSaving || !subjectDraft.trim()} onClick={saveProfile}>
+                    Təsdiqlə
                   </button>
                 </div>
               )}
@@ -499,54 +452,51 @@ export default function TeacherCabinet() {
       {error && !open ? <p className="cb-error">{error}</p> : null}
       {loading ? <p className="cb-sub">Yüklənir...</p> : null}
 
-      <Modal open={open} title="Yeni qrup" onClose={closeModal}>
-        <form onSubmit={handleCreate} className="space-y-4">
-          <Input label="Qrup nömrəsi" value={number} onChange={(e) => setNumber(e.target.value)} required placeholder="məs. 11A" />
-          <Input label="Qrup adı" value={name} onChange={(e) => setName(e.target.value)} required placeholder="məs. 11A Riyaziyyat" />
-          <Textarea
-            label="Dərs cədvəli"
-            rows={4}
-            value={schedule}
-            onChange={(e) => setSchedule(e.target.value)}
-            placeholder={'Bazar ertəsi 15:00\nÇərşənbə 17:00'}
-          />
-          <div>
-            <p className="mb-2 text-sm font-semibold text-[#111]">Şagird qeydiyyatı</p>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => setNeedsApproval(true)}
-                className={`rounded-full px-3 py-2.5 text-left text-sm font-extrabold ${
-                  needsApproval ? 'bg-[#a51c30] text-white' : 'bg-[#f4f4f4] text-[#5f5f5f]'
-                }`}
-              >
-                İcazəm lazımdır
-              </button>
-              <button
-                type="button"
-                onClick={() => setNeedsApproval(false)}
-                className={`rounded-full px-3 py-2.5 text-left text-sm font-extrabold ${
-                  needsApproval ? 'bg-[#f4f4f4] text-[#5f5f5f]' : 'bg-[#a51c30] text-white'
-                }`}
-              >
-                İcazə lazım deyil
-              </button>
+      {open ? (
+        <div className="cb-dlg" onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }}>
+          <form onSubmit={handleCreate}>
+            <div className="cb-dlg-h">
+              <h2>Yeni qrup</h2>
+              <button type="button" className="cb-dlg-x" onClick={closeModal}><X size={16} /> Bağla</button>
             </div>
-            <p className="mt-2 text-xs text-[#5f5f5f]">
-              {needsApproval
-                ? 'Şagird qeydiyyatdan sonra «Yeni şagirdlər»də siz «Giriş ver» basandan sonra daxil olur.'
-                : 'Ümumi qrup kimi: şagird qeydiyyatdan sonra icazə gözləmədən daxil ola bilər.'}
-            </p>
-          </div>
-          {error ? <p className="text-sm font-semibold text-[#fb7185]">{error}</p> : null}
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" disabled={saving} onClick={closeModal}>
-              Ləğv et
-            </Button>
-            <Button type="submit" className="!bg-[#a51c30] !bg-none !text-white" disabled={saving}>{saving ? 'Saxlanılır...' : 'Yarat'}</Button>
-          </div>
-        </form>
-      </Modal>
+            <div className="cb-dlg-b">
+              <div className="cb-dlg-two">
+                <label className="cb-field">
+                  <span>Qrup nömrəsi</span>
+                  <input value={number} onChange={(e) => setNumber(e.target.value)} placeholder="məs. 11A" maxLength={12} autoFocus />
+                </label>
+                <label className="cb-field">
+                  <span>Qrup adı</span>
+                  <input value={name} onChange={(e) => setName(e.target.value)} placeholder="məs. 11A Riyaziyyat" />
+                </label>
+              </div>
+              <label className="cb-field">
+                <span>Dərs cədvəli</span>
+                <textarea rows={4} value={schedule} onChange={(e) => setSchedule(e.target.value)} placeholder={'Bazar ertəsi 15:00\nÇərşənbə 17:00'} />
+                <small>Hər sətirdə bir dərs yazın.</small>
+              </label>
+              <div>
+                <span className="cb-field"><span>Şagird qeydiyyatı</span></span>
+                <div className="cb-need" role="radiogroup" aria-label="Şagird qeydiyyatı">
+                  <button type="button" className={needsApproval ? 'on' : ''} onClick={() => setNeedsApproval(true)}>İcazəm lazımdır</button>
+                  <button type="button" className={needsApproval ? '' : 'on'} onClick={() => setNeedsApproval(false)}>İcazə lazım deyil</button>
+                </div>
+                <p className="cb-sub">
+                  {needsApproval
+                    ? 'Şagird qeydiyyatdan sonra «Yeni şagirdlər»də siz «İcazə ver» basandan sonra daxil olur.'
+                    : 'Şagird qeydiyyatdan sonra birbaşa qrupa daxil olur.'}
+                </p>
+              </div>
+              {error ? <p className="cb-error">{error}</p> : null}
+            </div>
+            <div className="cb-dlg-f">
+              <button type="button" className="cb-no" disabled={saving} onClick={closeModal}>Ləğv et</button>
+              <button type="submit" className="cb-go" disabled={saving || !number.trim()}>{saving ? 'Saxlanılır...' : 'Yarat'}</button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+      <p className={`an-toast${toast ? ' show' : ''}`} role="status">{toast}</p>
     </AppShell>
   );
 }

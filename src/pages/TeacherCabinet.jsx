@@ -1,10 +1,8 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { Lock, LogOut, Moon, Plus, UserPlus, X } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Lock, LogOut, Plus, UserPlus, X } from 'lucide-react';
 import AppShell from '../components/AppShell';
 import { AuthContext } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
-import { LanguageSwitch, useLocale } from '../context/LocaleContext';
 import {
   createGroup,
   fetchGroups,
@@ -20,7 +18,6 @@ import { PREFERENCE_OPTIONS, teacherSubjectOf } from '../lib/storageCatalog';
 import { errorMessage } from '../lib/utils';
 import { groupNeedsApproval } from '../lib/groupApproval';
 import { groupSubscriberCount, publishGroupCatalog } from '../lib/groupSubscriptions';
-import TokenPaymentCard from '../components/TokenPaymentCard';
 import TeacherSyllabusPanel from '../components/TeacherSyllabusPanel';
 
 function inGroup(student, group) {
@@ -34,10 +31,7 @@ function inGroup(student, group) {
 
 export default function TeacherCabinet() {
   const { user, logout } = useContext(AuthContext);
-  const { dark, toggle } = useTheme();
-  const { t } = useLocale();
   const navigate = useNavigate();
-  const location = useLocation();
   const [groups, setGroups] = useState([]);
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -61,10 +55,9 @@ export default function TeacherCabinet() {
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileMsg, setProfileMsg] = useState('');
   const [driveFolderUrl, setDriveFolderUrl] = useState('');
-  const [periodUser, setPeriodUser] = useState(user);
   const [subjectLocked, setSubjectLocked] = useState(true);
   const [subjectDraft, setSubjectDraft] = useState('');
-  const [tab, setTab] = useState(location.hash === '#odenis' ? 'profile' : 'syllabus');
+  const [tab, setTab] = useState('syllabus');
   const canChangeSubject = localDb.canChangeTeacherSubject(user?.id, user?.email);
 
   const load = async () => {
@@ -90,7 +83,6 @@ export default function TeacherCabinet() {
         });
       });
       if (me) {
-        setPeriodUser({ ...user, ...me, role: user?.role || 'Teacher' });
         setDriveFolderUrl(me.driveFolderUrl || '');
         const subject = teacherSubjectOf(me) || localDb.getTeacherSubject(me.id || user?.id, me.email || user?.email) || '';
         setProfile({
@@ -121,13 +113,6 @@ export default function TeacherCabinet() {
     const id = window.setTimeout(() => setToast(''), 2400);
     return () => window.clearTimeout(id);
   }, [toast]);
-
-  useEffect(() => {
-    if (location.hash !== '#odenis') return;
-    setTab('profile');
-    const node = document.getElementById('odenis');
-    if (node) node.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [location.hash, loading]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -423,18 +408,6 @@ export default function TeacherCabinet() {
               </button>
               {profileMsg ? <p className="cb-msg">{profileMsg}</p> : null}
             </form>
-          </div>
-          <div className="cb-pay">
-            <TokenPaymentCard user={periodUser || user} />
-          </div>
-          <button type="button" className="cb-theme" onClick={toggle}>
-            <Moon size={18} />
-            <span>{dark ? t('common.darkTheme') : t('common.lightTheme')}</span>
-            <i className={dark ? 'on' : ''} aria-hidden="true" />
-          </button>
-          <div className="cb-lang">
-            <span>{t('account.language')}</span>
-            <LanguageSwitch />
           </div>
           <button
             type="button"

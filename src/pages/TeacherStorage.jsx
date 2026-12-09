@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import AppShell from '../components/AppShell';
 import { attachQuestionsToExam, createExam, fetchExam, fetchExams, fetchQuestions, paperQuestionsOf, updateExam } from '../lib/examApi';
@@ -46,7 +46,6 @@ function resolveTeacherSubject(user) {
 
 export default function TeacherStorage() {
   const { user } = useContext(AuthContext);
-  const navigate = useNavigate();
   const subject = resolveTeacherSubject(user);
   const [prefs, setPrefs] = useState(() => ({
     ...defaultPreferences(),
@@ -61,7 +60,6 @@ export default function TeacherStorage() {
   const [topicDraft, setTopicDraft] = useState('');
   const language = 'az'; // hələlik yalnız Azərbaycan
   const [orderedPacks, setOrderedPacks] = useState([]);
-  const [payWall, setPayWall] = useState(false);
   const [sending, setSending] = useState(false);
   const [downloadId, setDownloadId] = useState('');
   const [toast, setToast] = useState('');
@@ -428,13 +426,11 @@ export default function TeacherStorage() {
   const sendRequest = async (topicText) => {
     if (!unlocked || sending) return;
     if (overBudget) {
-      setPayWall(false);
       setError(`Qəpik çatmır. Bu tələb ${requestCost} qəpikdir, sizdə ${availableJetons} qəpik var.`);
       return;
     }
     setSending(true);
     setError('');
-    setPayWall(false);
     try {
       const row = await requestStorageExam(user, {}, {
         language,
@@ -478,9 +474,7 @@ export default function TeacherStorage() {
       }
     } catch (err) {
       if (err?.code === 'JETON_YOX') {
-        setPayWall(true);
         setError(`Həftəlik ${WEEKLY_TOKENS} qəpik bitib. Bu tələb ${requestCost} qəpik istəyir.`);
-        navigate('/teacher/cabinet#odenis');
       } else if (err?.code === 'SUAL_YOX') {
         setError('Ən azı 1 quiz seçin.');
       } else if (err?.code === 'MOVZU_YOX') {
@@ -633,12 +627,6 @@ export default function TeacherStorage() {
               </button>
             </div>
             {error ? <p className="an-error">{error}</p> : null}
-            {payWall || overBudget ? (
-              <p className="an-error">
-                Qəpik çatmır.{' '}
-                <Link to="/teacher/cabinet#odenis">Ödənişə keç</Link>
-              </p>
-            ) : null}
           </form>
         )}
 

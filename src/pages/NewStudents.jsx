@@ -1,5 +1,5 @@
-import { useContext, useEffect, useMemo, useState } from 'react';
-import { Link2, UserPlus } from 'lucide-react';
+import { useContext, useEffect, useState } from 'react';
+import { UserPlus } from 'lucide-react';
 import AppShell from '../components/AppShell';
 import { AuthContext } from '../context/AuthContext';
 import {
@@ -9,8 +9,6 @@ import {
   fetchGroups,
   fetchOwnStudentIdsForTeacher,
   fetchStudents,
-  groupInviteSlug,
-  groupInviteUrl,
   isPendingApproval,
   setStudentAccess,
   studentBelongsToTeacher,
@@ -80,7 +78,6 @@ function practiceGuestRows(exams) {
 export default function NewStudents() {
   const { user } = useContext(AuthContext);
   const [tab, setTab] = useState('pending');
-  const [groups, setGroups] = useState([]);
   const [pending, setPending] = useState([]);
   const [guestCount, setGuestCount] = useState(0);
   const [guestByExam, setGuestByExam] = useState([]);
@@ -99,7 +96,6 @@ export default function NewStudents() {
         fetchExams(),
         fetchOwnStudentIdsForTeacher(user?.id),
       ]);
-      setGroups(groupList);
       const mine = students.filter((s) => studentBelongsToTeacher(s, user?.id, groupList));
       let waiting = mine.filter((s) => {
         if (!isPendingApproval(s)) return false;
@@ -145,16 +141,6 @@ export default function NewStudents() {
     return () => window.clearTimeout(id);
   }, [toast]);
 
-  const shareUrl = useMemo(() => {
-    const group = groups[0];
-    if (!group) return '';
-    return groupInviteUrl(
-      groupInviteSlug(group),
-      group.name || group.number || '',
-      groupNeedsApproval(group),
-    );
-  }, [groups]);
-
   const decide = async (student, allow) => {
     if (!student.id || busyId) return;
     setBusyId(student.id);
@@ -198,39 +184,11 @@ export default function NewStudents() {
     }
   };
 
-  const shareLink = async () => {
-    if (!shareUrl) {
-      setError('Paylaşılacaq qrup linki tapılmadı.');
-      return;
-    }
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: 'ExamPulse qrupu', url: shareUrl });
-        return;
-      }
-      await navigator.clipboard.writeText(shareUrl);
-      setToast('Link kopyalandı');
-    } catch {
-      setToast(shareUrl);
-    }
-  };
-
   const shownExams = showAllExams ? guestByExam : guestByExam.slice(0, 4);
   const hiddenExams = Math.max(0, guestByExam.length - 4);
 
-  const hasRows = tab === 'pending' ? pending.length > 0 : guestByExam.length > 0;
-
   return (
-    <AppShell
-      tone="paper"
-      title="Şagird"
-      action={!loading && hasRows ? (
-        <button type="button" className="ns-share" onClick={shareLink}>
-          <Link2 size={18} />
-          Linki paylaş
-        </button>
-      ) : null}
-    >
+    <AppShell tone="paper" title="Şagird">
       <div className="ns-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'pending'} onClick={() => setTab('pending')}>
           Gözləyən · {pending.length}
@@ -288,11 +246,7 @@ export default function NewStudents() {
           <div className="ns-empty">
             <span className="ns-ring"><UserPlus size={32} /></span>
             <h3>Gözləyən şagird yoxdur</h3>
-            <p>Qrup daxilindəki qeydiyyat linkini paylaşın.</p>
-            <button type="button" className="ns-share" onClick={shareLink}>
-              <Link2 size={18} />
-              Linki paylaş
-            </button>
+            <p>İcazə gözləyən şagird burada görünəcək.</p>
           </div>
         ) : null}
         {!loading && tab === 'guests' && guestByExam.length ? (
@@ -320,10 +274,6 @@ export default function NewStudents() {
             <span className="ns-ring"><UserPlus size={32} /></span>
             <h3>Kənar tələbə yoxdur</h3>
             <p>Qrupdan kənar sorğular burada görünəcək.</p>
-            <button type="button" className="ns-share" onClick={shareLink}>
-              <Link2 size={18} />
-              Linki paylaş
-            </button>
           </div>
         ) : null}
       </section>

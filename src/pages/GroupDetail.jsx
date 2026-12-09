@@ -1,13 +1,12 @@
 import { useContext, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Ban, CheckCircle2, Copy, Link2, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Clock, Copy, Link2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import AppShell from '../components/AppShell';
 import { AuthContext } from '../context/AuthContext';
-import { Button, Card, ConfirmDialog, EmptyState, Input, Modal, Badge } from '../components/ui';
-import { createStudentAccount, deleteGroup, deleteStudentAccount, ensureGroupOnServer, fetchGroup, fetchStudents, groupInviteSlug, groupInviteUrl, setStudentAccess, updateStudentProfile } from '../lib/examApi';
+import { createStudentAccount, deleteGroup, deleteStudentAccount, ensureGroupOnServer, fetchGroup, fetchStudents, groupInviteSlug, groupInviteUrl, updateStudentProfile } from '../lib/examApi';
 import { groupNeedsApproval } from '../lib/groupApproval';
-import { groupSubscriberCount, groupSubscribers, publishGroupCatalog } from '../lib/groupSubscriptions';
-import { formatDate, fullNameOf, errorMessage } from '../lib/utils';
+import { groupSubscriberCount, publishGroupCatalog } from '../lib/groupSubscriptions';
+import { fullNameOf, errorMessage } from '../lib/utils';
 
 const emptyForm = {
   firstName: '',
@@ -52,18 +51,27 @@ export default function GroupDetail() {
   const [editing, setEditing] = useState(null);
   const [editForm, setEditForm] = useState({ firstName: '', lastName: '', fatherName: '' });
   const [shareUrl, setShareUrl] = useState('');
-  const [copied, setCopied] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
   const [linkBusy, setLinkBusy] = useState(false);
+  const [toast, setToast] = useState('');
 
   const groupLabel = group?.number || group?.name || '';
 
   const load = async () => {
     setLoading(true);
+    setError('');
     try {
-      const [g, list] = await Promise.all([fetchGroup(id), fetchStudents()]);
+      const g = await fetchGroup(id);
       setGroup(g);
-      setAll(list);
-      setStudents(list.filter((s) => belongsToGroup(s, g) && s.isAccessEnabled !== false));
+      try {
+        const list = await fetchStudents();
+        setAll(list);
+        setStudents(list.filter((s) => belongsToGroup(s, g) && s.isAccessEnabled !== false));
+      } catch (err) {
+        setAll([]);
+        setStudents([]);
+        setError(errorMessage(err, 'Tələbələr yüklənmədi.'));
+      }
     } catch (err) {
       setGroup(null);
       setError(errorMessage(err, 'Qrup yüklənmədi.'));
@@ -76,17 +84,11 @@ export default function GroupDetail() {
     load();
   }, [id, user?.id]);
 
-  const onFile = (key) => (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      setError('Şəkil 2 MB-dan kiçik olmalıdır.');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => setForm((f) => ({ ...f, [key]: reader.result }));
-    reader.readAsDataURL(file);
-  };
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = window.setTimeout(() => setToast(''), 2400);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
   const addStudent = async (e) => {
     e.preventDefault();
@@ -127,6 +129,7 @@ export default function GroupDetail() {
       });
       setOpen(false);
       setForm(emptyForm);
+      setToast('Tələbə əlavə edildi');
       await load();
     } catch (err) {
       setError(errorMessage(err, 'Tələbə saxlanılmadı. E-poçt və istifadəçi adı unikal olmalıdır.'));
@@ -146,6 +149,7 @@ export default function GroupDetail() {
       if (Number(student.id) > 0) {
         await deleteStudentAccount(student.id);
       }
+      setToast('Tələbə qrupdan çıxarıldı');
       await load();
     } catch (err) {
       setError(errorMessage(err, 'Tələbə silinmədi.'));
@@ -175,11 +179,56 @@ export default function GroupDetail() {
     try {
       await updateStudentProfile(editing.id, editForm);
       setEditing(null);
+      setToast('Məlumatlar yadda saxlanıldı');
       await load();
     } catch (err) {
       setError(errorMessage(err, 'Ad soyad saxlanılmadı.'));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const createLink = async () => {
+    if (linkBusy) return;
+    setLinkBusy(true);
+    setError('');
+    try {
+      const saved = await ensureGroupOnServer(group);
+      if (String(saved.id) !== String(group.id)) {
+        setGroup(saved);
+        navigate(`/teacher/groups/${saved.id}`, { replace: true });
+      }
+      const slug = groupInviteSlug(saved);
+      const url = groupInviteUrl(slug, saved.name || saved.number || groupLabel, groupNeedsApproval(saved));
+      if (!url) {
+        setError('Qrup serverə yazılmadı. Bir az sonra yenidən yoxlayın.');
+        return;
+      }
+      publishGroupCatalog({
+        id: saved.id,
+        groupId: saved.id,
+        name: saved.name || saved.number || groupLabel,
+        number: saved.number,
+        inviteCode: slug,
+        teacherId: user?.id,
+        teacherName: user?.fullName || user?.email || '',
+      });
+      setShareUrl(url);
+      setLinkOpen(true);
+    } catch (err) {
+      setError(errorMessage(err, 'Qrup linki yaradılmadı. Qrupu yenidən saxlayın.'));
+    } finally {
+      setLinkBusy(false);
+    }
+  };
+
+  const copyLink = async () => {
+    if (!shareUrl) return;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setToast('Link kopyalandı');
+    } catch {
+      setError('Link kopyalanmadı. Mətni özünüz seçib kopyalayın.');
     }
   };
 
@@ -198,304 +247,192 @@ export default function GroupDetail() {
     }
   };
 
-  const toggleAccess = async (student, e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (!Number(student.id)) return;
-    setRemovingId(student.id);
-    setError('');
-    try {
-      const enabled = student.isAccessEnabled !== false;
-      await setStudentAccess(student.id, !enabled);
-      await load();
-    } catch (err) {
-      setError(errorMessage(err, 'Giriş hüququ dəyişmədi.'));
-    } finally {
-      setRemovingId(null);
-    }
+  const pageTitle = group
+    ? [group.number, group.name && group.name !== group.number ? group.name : ''].filter(Boolean).join(' · ') || 'Qrup'
+    : 'Qrup';
+  const scheduleLines = String(group?.schedule || '').split(/\n+/).map((line) => line.trim()).filter(Boolean);
+  const needsApproval = group ? groupNeedsApproval(group) : true;
+  const subscriberCount = group ? groupSubscriberCount({
+    id: group.id,
+    groupId: group.id,
+    name: group.name || group.number,
+    inviteCode: groupInviteSlug(group),
+    teacherId: user?.id,
+  }) : 0;
+  const initials = (student) => {
+    const name = fullNameOf(student) || '?';
+    return name.trim().split(/\s+/).slice(0, 2).map((part) => part.charAt(0)).join('').toUpperCase() || '?';
+  };
+  const joinedLabel = (student) => {
+    const raw = student.createdAt || student.CreatedAt || student.joinedAt;
+    const date = raw ? new Date(raw) : null;
+    if (!date || Number.isNaN(date.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `Qoşulub: ${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()}`;
   };
 
-  if (loading) {
-    return (
-      <AppShell title="Qrup">
-        <p className="text-sm text-gray-500">Yüklənir...</p>
-      </AppShell>
-    );
-  }
-
-  if (!group) {
-    return (
-      <AppShell title="Qrup">
-        <p>{error || 'Qrup tapılmadı.'}</p>
-      </AppShell>
-    );
-  }
-
   return (
-    <AppShell title={`${groupLabel}${group.name && group.number && group.name !== group.number ? ` · ${group.name}` : ''}`}>
-      <ConfirmDialog
-        open={Boolean(ask)}
-        text={ask?.text}
-        note={ask?.note}
-        onCancel={() => { ask?.resolve(false); setAsk(null); }}
-        onConfirm={() => { ask?.resolve(true); setAsk(null); }}
-      />
-      <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <Button variant="ghost" onClick={() => navigate('/teacher/cabinet')}>
-            <ArrowLeft size={16} /> Kabinet
-          </Button>
-          <p className="mt-4 whitespace-pre-wrap text-sm text-gray-500">{group.schedule || 'Dərs cədvəli əlavə edilməyib'}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Badge tone={groupNeedsApproval(group) ? 'warning' : 'success'}>
-              {groupNeedsApproval(group) ? 'Şagird üçün icazə lazımdır' : 'Şagird icazəsiz daxil olur'}
-            </Badge>
-            <Badge tone="brand">
-              {groupSubscriberCount({
-                id: group.id,
-                groupId: group.id,
-                name: group.name || group.number,
-                inviteCode: groupInviteSlug(group),
-                teacherId: user?.id,
-              })} abunə
-            </Badge>
+    <AppShell tone="paper" title={loading ? 'Qrup' : pageTitle}>
+      {loading ? <p className="gp-sub">Yüklənir...</p> : null}
+      {!loading && !group ? <p className="gp-sub">{error || 'Qrup tapılmadı.'}</p> : null}
+      {!loading && group ? (
+        <>
+          <div className="gp-tb">
+            <button type="button" className="gp-back" onClick={() => navigate('/teacher/cabinet')}>
+              <ArrowLeft size={18} /> Kabinet
+            </button>
+            <button type="button" className="gp-dlt" disabled={deletingGroup} onClick={removeGroup}>
+              <Trash2 size={18} /> Qrupu sil
+            </button>
           </div>
-          {groupSubscribers({
-            id: group.id,
-            groupId: group.id,
-            name: group.name || group.number,
-            inviteCode: groupInviteSlug(group),
-            teacherId: user?.id,
-          }).length ? (
-            <p className="mt-2 text-xs text-gray-500">
-              Son abunələr:{' '}
-              {groupSubscribers({
-                id: group.id,
-                groupId: group.id,
-                name: group.name || group.number,
-                inviteCode: groupInviteSlug(group),
-                teacherId: user?.id,
-              }).slice(0, 5).map((row) => row.fullName).join(', ')}
-            </p>
-          ) : null}
-          {error && !open && !editing && <p className="mt-3 text-sm text-red-600">{error}</p>}
-        </div>
-        <div className="flex flex-col items-stretch gap-2 sm:items-end">
-          <Button
-            variant="ghost"
-            className="text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
-            disabled={deletingGroup}
-            onClick={removeGroup}
-          >
-            <Trash2 size={16} /> Qrupu sil
-          </Button>
-          <Button onClick={() => { setError(''); setOpen(true); }}>
-            <Plus size={16} /> Tələbə əlavə et
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={linkBusy}
-            onClick={async () => {
-              setLinkBusy(true);
-              setError('');
-              try {
-                const saved = await ensureGroupOnServer(group);
-                if (String(saved.id) !== String(group.id)) {
-                  setGroup(saved);
-                  navigate(`/teacher/groups/${saved.id}`, { replace: true });
-                }
-                const slug = groupInviteSlug(saved);
-                const url = groupInviteUrl(slug, saved.name || saved.number || groupLabel, groupNeedsApproval(saved));
-                if (!url) {
-                  setError('Qrup serverə yazılmadı. Bir az sonra yenidən yoxlayın.');
-                  return;
-                }
-                publishGroupCatalog({
-                  id: saved.id,
-                  groupId: saved.id,
-                  name: saved.name || saved.number || groupLabel,
-                  number: saved.number,
-                  inviteCode: slug,
-                  teacherId: user?.id,
-                  teacherName: user?.fullName || user?.email || '',
-                });
-                setShareUrl(url);
-                setCopied(false);
-              } catch (err) {
-                setError(errorMessage(err, 'Qrup linki yaradılmadı. Qrupu yenidən saxlayın.'));
-              } finally {
-                setLinkBusy(false);
-              }
-            }}
-          >
-            <Link2 size={16} /> {linkBusy ? 'Link hazırlanır...' : 'Qrup linki yarat'}
-          </Button>
-          {shareUrl && (
-            <div className="mt-1 w-full max-w-sm rounded-xl border border-gray-200 bg-white p-3 text-left dark:border-slate-700 dark:bg-slate-900">
-              <p className="text-xs font-medium text-gray-500">Qrup linki</p>
-              <p className="mt-1 break-all text-xs text-gray-700 dark:text-gray-300">{shareUrl}</p>
-              <Button
-                variant="secondary"
-                className="mt-2 w-full py-1.5 text-xs"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(shareUrl);
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 2000);
-                  } catch {
-                    setError('Link kopyalanmadı. Mətni özünüz seçib kopyalayın.');
-                  }
-                }}
-              >
-                <Copy size={14} /> {copied ? 'Kopyalandı' : 'Linki kopyala'}
-              </Button>
+          <section className="gp-card" aria-label="Qrup məlumatı">
+            <div>
+              <ul className="gp-sch">
+                {(scheduleLines.length ? scheduleLines : ['Dərs cədvəli əlavə edilməyib']).map((line) => (
+                  <li key={line}><Clock size={18} /> {line}</li>
+                ))}
+              </ul>
+              <div className="gp-tg">
+                <span className={needsApproval ? 'ap' : ''}>{needsApproval ? 'Şagird üçün icazə lazımdır' : 'Açıq qeydiyyat'}</span>
+                <span>{subscriberCount} abunə</span>
+              </div>
             </div>
-          )}
-        </div>
-      </div>
-
-      {students.length === 0 ? (
-        <EmptyState title="Tələbə yoxdur" text="Bu qrupa tələbə əlavə edin." />
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {students.map((s) => (
-            <Card key={s.id} className="flex flex-col gap-3">
-              <div
-                className="flex cursor-pointer items-center gap-4"
-                onClick={() => navigate(`/teacher/students/${s.id}`)}
-              >
-                <div className="h-14 w-14 overflow-hidden rounded-2xl bg-brand-50">
-                  {s.photo ? (
-                    <img src={s.photo} alt="" className="h-full w-full object-cover" />
-                  ) : (
-                    <div className="flex h-full items-center justify-center text-sm font-bold text-brand-600">
-                      {(s.firstName || s.fullName || '?')[0]}
+            <div className="gp-actions">
+              <button type="button" className="gp-add" onClick={() => { setError(''); setOpen(true); }}>
+                <Plus size={18} /> Tələbə əlavə et
+              </button>
+              <button type="button" className="gp-link" disabled={linkBusy} onClick={createLink}>
+                <Link2 size={18} /> {linkBusy ? 'Link hazırlanır...' : 'Qrup linki yarat'}
+              </button>
+            </div>
+          </section>
+          {error && !open && !editing && !linkOpen ? <p className="an-error">{error}</p> : null}
+          <div className="gp-lh">
+            <h2>Tələbələr</h2>
+            <span>{students.length} nəfər</span>
+          </div>
+          <section className="gp-panel" aria-live="polite">
+            {students.length ? (
+              <ul className="gp-rows">
+                {students.map((student) => (
+                  <li key={student.id} className="gp-row">
+                    <span className="gp-av" aria-hidden="true">{initials(student)}</span>
+                    <div className="gp-who">
+                      <h3>{fullNameOf(student)}</h3>
+                      <p>{student.email || student.userName || '—'}</p>
                     </div>
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="font-bold">{fullNameOf(s)}</p>
-                  <p className="text-xs text-gray-500">Qrup: {s.groupName || groupLabel}</p>
-                  <p className="text-xs text-gray-500">Doğum: {formatDate(s.birthDate)}</p>
-                  {s.phone ? <p className="text-xs text-gray-500">WhatsApp: {s.phone}</p> : null}
-                  {s.isAccessEnabled === false ? (
-                    <Badge tone="danger">Pəncərə bağlı</Badge>
-                  ) : (
-                    <Badge tone="success">Giriş açıq</Badge>
-                  )}
-                </div>
+                    {joinedLabel(student) ? <time>{joinedLabel(student)}</time> : null}
+                    <div className="gp-btns">
+                      {Number(student.id) > 0 ? (
+                        <button type="button" className="gp-sm" disabled={removingId === student.id || saving} onClick={(e) => openEdit(student, e)}>
+                          <Pencil size={16} /> Düzəliş
+                        </button>
+                      ) : null}
+                      <button type="button" className="gp-sm" disabled={removingId === student.id} onClick={(e) => removeStudent(student, e)}>
+                        Qrupdan çıxar
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="gp-empty">
+                <span className="ns-ring"><Plus size={32} /></span>
+                <h3>Tələbə yoxdur</h3>
+                <p>Bu qrupa tələbə əlavə edin.</p>
+                <button type="button" className="gp-add" onClick={() => { setError(''); setOpen(true); }}>
+                  <Plus size={18} /> Tələbə əlavə et
+                </button>
               </div>
-              <div className="flex flex-wrap justify-end gap-2">
-                {Number(s.id) > 0 && (
-                  <Button variant="secondary" disabled={removingId === s.id || saving} onClick={(e) => openEdit(s, e)}>
-                    <Pencil size={14} /> Düzəliş
-                  </Button>
-                )}
-                {Number(s.id) > 0 && (
-                  <Button
-                    variant={s.isAccessEnabled === false ? 'success' : 'danger'}
-                    disabled={removingId === s.id}
-                    onClick={(e) => toggleAccess(s, e)}
-                  >
-                    {s.isAccessEnabled === false ? <CheckCircle2 size={14} /> : <Ban size={14} />}
-                    {s.isAccessEnabled === false ? 'Giriş ver' : 'Pəncərəni bağla'}
-                  </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  disabled={removingId === s.id}
-                  onClick={(e) => removeStudent(s, e)}
-                >
-                  <Trash2 size={16} /> Sil
-                </Button>
-              </div>
-            </Card>
-          ))}
+            )}
+          </section>
+        </>
+      ) : null}
+
+      {open ? (
+        <div className="cb-dlg" onClick={(e) => { if (e.target === e.currentTarget && !saving) setOpen(false); }}>
+          <form onSubmit={addStudent}>
+            <div className="cb-dlg-h">
+              <h2>Tələbə əlavə et</h2>
+              <button type="button" className="cb-dlg-x" disabled={saving} onClick={() => setOpen(false)}><X size={16} /> Bağla</button>
+            </div>
+            <div className="cb-dlg-b gp-form">
+              <label className="cb-field"><span>Ad</span><input required value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} /></label>
+              <label className="cb-field"><span>Soyad</span><input required value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} /></label>
+              <label className="cb-field"><span>Ata adı</span><input value={form.fatherName} onChange={(e) => setForm({ ...form, fatherName: e.target.value })} /></label>
+              <label className="cb-field"><span>E-poçt</span><input type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="məs. aysel@mail.az" /></label>
+              <label className="cb-field"><span>İstifadəçi adı</span><input required value={form.userName} onChange={(e) => setForm({ ...form, userName: e.target.value })} /></label>
+              <label className="cb-field"><span>Şifrə</span><input type="password" required minLength={4} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></label>
+              <label className="cb-field"><span>WhatsApp</span><input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="0501234567" /></label>
+              <label className="cb-field"><span>Doğum tarixi</span><input type="date" value={form.birthDate} onChange={(e) => setForm({ ...form, birthDate: e.target.value })} /></label>
+              {error ? <p className="an-error">{error}</p> : null}
+            </div>
+            <div className="cb-dlg-f">
+              <button type="button" className="cb-no" disabled={saving} onClick={() => setOpen(false)}>Ləğv et</button>
+              <button type="submit" className="cb-go" disabled={saving || !form.firstName.trim()}>{saving ? 'Saxlanılır...' : 'Əlavə et'}</button>
+            </div>
+          </form>
         </div>
-      )}
+      ) : null}
 
-      <Modal open={open} title="Yeni tələbə" onClose={() => !saving && setOpen(false)}>
-        <form onSubmit={addStudent} className="grid gap-4 sm:grid-cols-2">
-          <Input label="Ad" required value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
-          <Input label="Soyad" required value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
-          <Input label="Ata adı" value={form.fatherName} onChange={(e) => setForm({ ...form, fatherName: e.target.value })} />
-          <Input label="Valideynin WhatsApp nömrəsi" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="0501234567" />
-          <Input label="E-poçt" type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-          <Input label="İstifadəçi adı" required value={form.userName} onChange={(e) => setForm({ ...form, userName: e.target.value })} />
-          <Input label="Şifrə" type="password" required minLength={4} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
-          <Input label="Doğum tarixi" type="date" value={form.birthDate} onChange={(e) => setForm({ ...form, birthDate: e.target.value })} />
-          <Input label="Müqavilə başlanğıcı" type="date" value={form.contractStart} onChange={(e) => setForm({ ...form, contractStart: e.target.value })} />
-          <Input label="Müqavilə sonu" type="date" value={form.contractEnd} onChange={(e) => setForm({ ...form, contractEnd: e.target.value })} />
-          <label className="block space-y-1.5 text-sm">
-            <span className="font-medium text-gray-600 dark:text-gray-300">Şəkil</span>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={onFile('photo')}
-              className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-brand-700 dark:border-slate-700"
-            />
-          </label>
-          <label className="block space-y-1.5 text-sm">
-            <span className="font-medium text-gray-600 dark:text-gray-300">Müqavilə şəkli</span>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={onFile('contractPhoto')}
-              className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-brand-700 dark:border-slate-700"
-            />
-          </label>
-          {error && <p className="sm:col-span-2 text-sm text-red-600">{error}</p>}
-          <label className="sm:col-span-2 flex items-start gap-3 rounded-xl border border-gray-200 px-3 py-3 text-sm dark:border-slate-700">
-            <input
-              type="checkbox"
-              className="mt-1"
-              checked={form.closeAccess}
-              onChange={(e) => setForm({ ...form, closeAccess: e.target.checked })}
-            />
-            <span>
-              <span className="font-medium">Pəncərəni bağla</span>
-              <span className="mt-0.5 block text-gray-500">İşarələsəniz, bu tələbə daxil ola bilməyəcək. Sonra qrupdan və ya giriş hüquqlarından aça bilərsiniz.</span>
-            </span>
-          </label>
-          <div className="sm:col-span-2 flex justify-end gap-2">
-            <Button variant="secondary" disabled={saving} onClick={() => setOpen(false)}>Ləğv et</Button>
-            <Button type="submit" disabled={saving}>{saving ? 'Saxlanılır...' : 'Saxla'}</Button>
-          </div>
-        </form>
-      </Modal>
+      {editing ? (
+        <div className="cb-dlg" onClick={(e) => { if (e.target === e.currentTarget && !saving) setEditing(null); }}>
+          <form onSubmit={saveEdit}>
+            <div className="cb-dlg-h">
+              <h2>Şəxsi məlumatlar</h2>
+              <button type="button" className="cb-dlg-x" disabled={saving} onClick={() => setEditing(null)}><X size={16} /> Bağla</button>
+            </div>
+            <div className="cb-dlg-b gp-form">
+              <label className="cb-field"><span>Ad</span><input required value={editForm.firstName} onChange={(e) => setEditForm({ ...editForm, firstName: e.target.value })} /></label>
+              <label className="cb-field"><span>Soyad</span><input required value={editForm.lastName} onChange={(e) => setEditForm({ ...editForm, lastName: e.target.value })} /></label>
+              <label className="cb-field"><span>Ata adı</span><input value={editForm.fatherName} onChange={(e) => setEditForm({ ...editForm, fatherName: e.target.value })} /></label>
+              <label className="cb-field"><span>WhatsApp</span><input value={editForm.phone || ''} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} placeholder="0501234567" /></label>
+              {error ? <p className="an-error">{error}</p> : null}
+            </div>
+            <div className="cb-dlg-f">
+              <button type="button" className="cb-no" disabled={saving} onClick={() => setEditing(null)}>Ləğv et</button>
+              <button type="submit" className="cb-go" disabled={saving}>{saving ? 'Saxlanılır...' : 'Saxla'}</button>
+            </div>
+          </form>
+        </div>
+      ) : null}
 
-      <Modal open={Boolean(editing)} title="Şəxsi məlumatlar" onClose={() => !saving && setEditing(null)}>
-        <form onSubmit={saveEdit} className="grid gap-4">
-          <Input
-            label="Ad"
-            required
-            value={editForm.firstName}
-            onChange={(e) => setEditForm({ ...editForm, firstName: e.target.value })}
-          />
-          <Input
-            label="Soyad"
-            required
-            value={editForm.lastName}
-            onChange={(e) => setEditForm({ ...editForm, lastName: e.target.value })}
-          />
-          <Input
-            label="Ata adı"
-            value={editForm.fatherName}
-            onChange={(e) => setEditForm({ ...editForm, fatherName: e.target.value })}
-          />
-          <Input
-            label="Valideynin WhatsApp nömrəsi"
-            value={editForm.phone || ''}
-            onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
-            placeholder="0501234567"
-          />
-          {error && <p className="text-sm text-red-600">{error}</p>}
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" disabled={saving} onClick={() => setEditing(null)}>Ləğv et</Button>
-            <Button type="submit" disabled={saving}>{saving ? 'Saxlanılır...' : 'Saxla'}</Button>
+      {linkOpen ? (
+        <div className="cb-dlg" onClick={(e) => { if (e.target === e.currentTarget) setLinkOpen(false); }}>
+          <div className="gp-sheet">
+          <div className="cb-dlg-h">
+            <h2>Qrup linki</h2>
+            <button type="button" className="cb-dlg-x" onClick={() => setLinkOpen(false)}><X size={16} /> Bağla</button>
           </div>
-        </form>
-      </Modal>
+          <p className="gp-hint">
+            {needsApproval
+              ? 'Link ilə qeydiyyatdan keçən şagird sizin icazənizi gözləyəcək.'
+              : 'Link ilə qeydiyyatdan keçən şagird birbaşa qrupa daxil olacaq.'}
+          </p>
+          <div className="cb-dlg-b">
+            <label className="cb-field"><span>Link</span><input readOnly value={shareUrl} onFocus={(e) => e.target.select()} /></label>
+          </div>
+          <div className="cb-dlg-f">
+            <button type="button" className="cb-no" onClick={() => setLinkOpen(false)}>Bağla</button>
+            <button type="button" className="cb-go" onClick={copyLink}><Copy size={16} /> Kopyala</button>
+          </div>
+          </div>
+        </div>
+      ) : null}
+
+      {ask ? (
+        <div className="cb-dlg" onClick={(e) => { if (e.target === e.currentTarget) { ask.resolve(false); setAsk(null); } }}>
+          <div className="gp-sheet">
+          <div className="cb-dlg-h"><h2>Təsdiq</h2></div>
+          <p className="gp-hint">{ask.text}{ask.note ? ` ${ask.note}` : ''}</p>
+          <div className="cb-dlg-f">
+            <button type="button" className="cb-no" onClick={() => { ask.resolve(false); setAsk(null); }}>Ləğv et</button>
+            <button type="button" className="cb-go" onClick={() => { ask.resolve(true); setAsk(null); }}>Sil</button>
+          </div>
+          </div>
+        </div>
+      ) : null}
+      <p className={`an-toast${toast ? ' show' : ''}`} role="status">{toast}</p>
     </AppShell>
   );
 }

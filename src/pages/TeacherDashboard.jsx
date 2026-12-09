@@ -561,7 +561,12 @@ export default function TeacherDashboard() {
           <div className="td-empty">
             <div className="ring"><BookOpen size={32} /></div>
             <h3>Hələ imtahan yoxdur</h3>
-            <p>{isAdmin ? 'Respublika sınaqları burada görünəcək.' : 'Fənn seçərək ilk imtahanı əlavə edin.'}</p>
+            <p>{isAdmin ? 'Respublika sınaqları burada görünəcək.' : 'İmtahan yarat düyməsi ilə ilk imtahanı əlavə edin.'}</p>
+            {isAdmin ? null : (
+              <button type="button" className="td-create" onClick={() => setShowModal(true)}>
+                <Plus size={18} /> İmtahan yarat
+              </button>
+            )}
           </div>
         ) : visibleExams.length === 0 ? (
           <div className="td-empty">

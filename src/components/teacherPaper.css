@@ -302,6 +302,10 @@
   font-size: 17px;
 }
 
+.td-empty .td-create {
+  margin-top: 18px;
+}
+
 .td-list {
   display: grid;
   gap: 12px;

@@ -68,7 +68,7 @@ html[data-theme="dark"] {
 }
 
 body {
-  font-family: Manrope, Inter, ui-sans-serif, system-ui, sans-serif;
+  font-family: Onest, Inter, ui-sans-serif, system-ui, sans-serif;
   background: var(--bg);
   color: var(--text);
   -webkit-font-smoothing: antialiased;

@@ -19,7 +19,7 @@
     radial-gradient(720px 420px at 100% 0%, rgba(110, 90, 220, 0.16), transparent 50%),
     var(--hp-bg);
   color: var(--hp-text);
-  font-family: Manrope, Inter, system-ui, sans-serif;
+  font-family: Onest, Inter, system-ui, sans-serif;
   font-size: 16px;
   line-height: 1.6;
   padding-bottom: env(safe-area-inset-bottom);

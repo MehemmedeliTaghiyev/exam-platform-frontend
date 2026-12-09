@@ -9,7 +9,7 @@
   background: #fff;
   color: var(--epn-fg);
   padding-top: env(safe-area-inset-top, 0px);
-  font-family: Outfit, Manrope, system-ui, sans-serif;
+  font-family: Onest, Inter, system-ui, sans-serif;
   transition: background 0.3s, color 0.3s;
 }
 

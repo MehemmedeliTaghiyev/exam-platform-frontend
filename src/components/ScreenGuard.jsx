@@ -9,7 +9,7 @@ function watermarkStyle(name) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><text x="20" y="100" fill="#1f2937" font-size="18" font-family="Manrope,sans-serif" transform="rotate(-28 160 90)">${safe}</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><text x="20" y="100" fill="#1f2937" font-size="18" font-family="Onest,sans-serif" transform="rotate(-28 160 90)">${safe}</text></svg>`;
   return { backgroundImage: `url("data:image/svg+xml,${encodeURIComponent(svg)}")` };
 }
 

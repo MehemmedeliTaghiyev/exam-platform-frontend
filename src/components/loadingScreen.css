@@ -6,7 +6,7 @@
   flex-direction: column;
   background: #020617;
   color: #fff;
-  font-family: Manrope, Inter, system-ui, sans-serif;
+  font-family: Onest, Inter, system-ui, sans-serif;
   padding-top: env(safe-area-inset-top);
   padding-bottom: env(safe-area-inset-bottom);
   transition: opacity 0.4s ease;

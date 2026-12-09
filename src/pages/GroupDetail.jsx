@@ -337,12 +337,7 @@ export default function GroupDetail() {
               </ul>
             ) : (
               <div className="gp-empty">
-                <span className="ns-ring"><Plus size={32} /></span>
                 <h3>Tələbə yoxdur</h3>
-                <p>Bu qrupa tələbə əlavə edin.</p>
-                <button type="button" className="gp-add" onClick={() => { setError(''); setOpen(true); }}>
-                  <Plus size={18} /> Tələbə əlavə et
-                </button>
               </div>
             )}
           </section>

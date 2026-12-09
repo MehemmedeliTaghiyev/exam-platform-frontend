@@ -31,7 +31,6 @@ import { useStudentWallet } from '../lib/studentWallet';
 import BrandLogo from './BrandLogo';
 import MonthlyExamAd from './MonthlyExamAd';
 import StudentAlerts from './StudentAlerts';
-import { enableUrgentPush, notificationPermission } from '../lib/pushNotify';
 import './teacherPaper.css';
 
 function isAdminExamNav(pathname) {
@@ -136,7 +135,6 @@ export default function AppShell({ title, children, mainClassName = '', action =
   const [unread, setUnread] = useState(0);
   const tokens = useTeacherTokens(user);
   const wallet = useStudentWallet(user);
-  const [pushAsk, setPushAsk] = useState(() => !onLeaveExam && notificationPermission() === 'default');
   useEffect(() => {
     if (!user || user.practice || (role !== 'Teacher' && role !== 'Admin')) return;
     releaseOpenGroupStudents().catch(() => {});
@@ -303,21 +301,6 @@ export default function AppShell({ title, children, mainClassName = '', action =
               {action}
             </div>
           </header>
-          {pushAsk && user && !onLeaveExam ? (
-            <div className="mx-4 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-[18px] bg-[#2a1c12] px-3 py-2.5 ring-1 ring-[#f0b429]/30">
-              <p className="text-sm font-extrabold">{t('push.text')}</p>
-              <button
-                type="button"
-                onClick={async () => {
-                  await enableUrgentPush(user.id);
-                  setPushAsk(notificationPermission() === 'default');
-                }}
-                className="inline-flex min-h-10 items-center gap-1 rounded-full bg-[#f0b429] px-3 text-xs font-extrabold text-[#3a2a00]"
-              >
-                <Bell size={14} /> {t('push.open')}
-              </button>
-            </div>
-          ) : null}
           <main className={classNames('shell-content', mainClassName)}>
             {role === 'Admin' || onLeaveExam ? null : <MonthlyExamAd />}
             {children}

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import AppShell from '../components/AppShell';
@@ -7,7 +7,7 @@ import { practiceTeacherExams } from '../lib/practice';
 import { errorMessage, isClientGeneratedExamId, resolveExamStatus } from '../lib/utils';
 import { localDb } from '../lib/localDb';
 import { canUseStorageSelection } from '../lib/storageAccess';
-import { Download, Eye, Minus, Plus } from 'lucide-react';
+import { Check, ChevronDown, Download, Eye, Minus, Plus, X } from 'lucide-react';
 import { PREFERENCE_OPTIONS, defaultPreferences, driveDownloadUrl, driveViewUrl, gradeLabel, kindsForGrade, packLatexSource, teacherSubjectOf } from '../lib/storageCatalog';
 import { loadQuizCatalog } from '../lib/quizPipeline';
 import { compileLatexPdf, saveAndOpenPdf } from '../lib/latexPdf';
@@ -57,7 +57,8 @@ export default function TeacherStorage() {
   const [busyId, setBusyId] = useState('');
   const [error, setError] = useState('');
   const [standardCount, setStandardCount] = useState(1);
-  const [topics, setTopics] = useState('Üçbucaqlar');
+  const [pickedTopics, setPickedTopics] = useState([]);
+  const [topicDraft, setTopicDraft] = useState('');
   const language = 'az'; // hələlik yalnız Azərbaycan
   const [orderedPacks, setOrderedPacks] = useState([]);
   const [payWall, setPayWall] = useState(false);
@@ -424,7 +425,7 @@ export default function TeacherStorage() {
     }
   };
 
-  const sendRequest = async () => {
+  const sendRequest = async (topicText) => {
     if (!unlocked || sending) return;
     if (overBudget) {
       setPayWall(false);
@@ -440,10 +441,12 @@ export default function TeacherStorage() {
         subject,
         grade: prefs.grade,
         kind: prefs.kind,
-        topics,
+        topics: topicText,
         standardCount,
       });
       setOrderedPacks(teacherOrderedPacks(user?.id));
+      setPickedTopics([]);
+      setTopicDraft('');
       try {
         const papers = row?.results?.length ? row.results : [row];
         for (let i = 0; i < papers.length; i += 1) {
@@ -524,11 +527,16 @@ export default function TeacherStorage() {
 
   const submitOrder = (event) => {
     event.preventDefault();
-    if (!topics.trim()) {
-      setError('Mövzu və ya interval yazın');
+    const extra = topicDraft.trim();
+    const next = extra && !pickedTopics.includes(extra) ? [...pickedTopics, extra] : pickedTopics;
+    if (!next.length) {
+      setError('Mövzu və ya interval seçin');
+      setToast('Mövzu və ya interval seçin');
       return;
     }
-    sendRequest();
+    setPickedTopics(next);
+    setTopicDraft('');
+    sendRequest(next.join(';'));
   };
 
   const shareLevel = (pack) => {
@@ -606,25 +614,15 @@ export default function TeacherStorage() {
               </div>
             </div>
             <p className="an-note">{kindMixHint}</p>
-            <div>
-              <label className="an-lbl" htmlFor="an-topic">Mövzu və ya interval</label>
-              <input
-                id="an-topic"
-                type="text"
-                value={topics}
-                onChange={(e) => setTopics(e.target.value)}
-                placeholder="Üçbucaqlar"
-                list="anbar-topic-suggestions"
-                autoComplete="off"
-                className={error && !topics.trim() ? 'err' : undefined}
-              />
-              <datalist id="anbar-topic-suggestions">
-                {calendarTopicSuggestions(prefs.grade).map((title) => (
-                  <option key={title} value={title} />
-                ))}
-              </datalist>
-            </div>
-            <p className="an-hint">Bir neçə mövzu üçün nöqtəli vergül: Üçbucaqlar;Nisbət. Tənasüb. Faiz</p>
+            <TopicPicker
+              picked={pickedTopics}
+              draft={topicDraft}
+              invalid={Boolean(error) && !pickedTopics.length && !topicDraft.trim()}
+              suggestions={calendarTopicSuggestions(prefs.grade)}
+              onDraft={setTopicDraft}
+              onPicked={setPickedTopics}
+            />
+            <p className="an-hint">Bir neçə mövzu seçə bilərsiniz. İnterval üçün özünüz yazıb Enter basın.</p>
             <div className="an-submit">
               <div>
                 <b>Bu göndəriş · {quizCount} quiz · {quizTotal} sual</b>
@@ -661,9 +659,8 @@ export default function TeacherStorage() {
               return (
                 <article key={pack.id} className="an-ex">
                   <div className="an-tags">
-                    <span className="an-tag">{gradeLabel(pack.grade)} sinif</span>
-                    <span className="an-tag soft">{pack.kind || 'Sınaq'}</span>
-                    <span className="an-tag soft">Azərbaycan</span>
+                    <span className="an-tag">{pack.kind || 'Sınaq'}</span>
+                    <span className="an-tag soft">{gradeLabel(pack.grade)} sinif</span>
                     {pack.weeklyGift ? <span className="an-tag soft">Həftəlik</span> : null}
                     <span className="an-st">Hazır</span>
                   </div>
@@ -671,14 +668,14 @@ export default function TeacherStorage() {
                   <p className="tp">{pack.topics || pack.subject || 'Riyaziyyat'}</p>
                   <p className="an-meta">
                     {pack.totalQuestions ? <span>{pack.totalQuestions} sual</span> : null}
-                    {pack.durationMinutes ? <span>{pack.durationMinutes} dəq</span> : null}
+                    <span>Azərbaycan</span>
                     {arrived ? <span>{arrived}</span> : null}
                   </p>
                   <div className="an-acts">
-                    <button type="button" className="an-sm" disabled={!unlocked || Boolean(downloadId)} onClick={() => openPdf(pack)}>
-                      <Eye size={16} /> PDF bax
+                    <button type="button" className="an-sm red" disabled={!unlocked || Boolean(downloadId)} onClick={() => openPdf(pack)}>
+                      <Eye size={16} /> PDF-ə bax
                     </button>
-                    <button type="button" className="an-sm red" disabled={!unlocked || Boolean(downloadId)} onClick={() => downloadPack(pack)}>
+                    <button type="button" className="an-sm" disabled={!unlocked || Boolean(downloadId)} onClick={() => downloadPack(pack)}>
                       <Download size={16} /> {downloadId === pack.id ? 'Yüklənir...' : 'Yüklə'}
                     </button>
                     <select
@@ -688,9 +685,9 @@ export default function TeacherStorage() {
                       disabled={!unlocked || busyId === pack.id}
                       onChange={(e) => changeShare(pack, e.target.value)}
                     >
-                      <option value="private">{busyId === pack.id ? '...' : 'Özəl'}</option>
-                      <option value="students">Şagirdlərlə</option>
-                      {mixed ? null : <option value="public">Açıq</option>}
+                      <option value="private">{busyId === pack.id ? '...' : 'Paylaşım: Özəl'}</option>
+                      <option value="students">Paylaşım: Şagirdlərlə</option>
+                      {mixed ? null : <option value="public">Paylaşım: Açıq</option>}
                     </select>
 
                   </div>
@@ -699,7 +696,7 @@ export default function TeacherStorage() {
             }) : (
               <div className="an-empty">
                 <b>Hələ hazır imtahan yoxdur</b>
-                Yuxarıdan «Quiz tələb et» ilə bankdan PDF yığın.
+                Tələb etdiyiniz quizlər hazır olanda burada görünəcək.
               </div>
             )}
           </div>
@@ -707,5 +704,141 @@ export default function TeacherStorage() {
       </div>
       <div className={`an-toast${toast ? ' show' : ''}`} role="status">{toast}</div>
     </AppShell>
+  );
+}
+
+function foldTopic(value) {
+  return String(value || '').toLocaleLowerCase('az');
+}
+
+function TopicPicker({ picked, draft, invalid, suggestions, onDraft, onPicked }) {
+  const boxRef = useRef(null);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const query = foldTopic(draft);
+  const options = suggestions.filter((title) => !query || foldTopic(title).includes(query));
+
+  useEffect(() => {
+    setActive(0);
+  }, [draft, picked]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (event) => {
+      if (event.type === 'keydown') {
+        if (event.key === 'Escape') setOpen(false);
+        return;
+      }
+      if (!boxRef.current?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [open]);
+
+  const toggle = (title) => {
+    const next = String(title || '').trim();
+    if (!next) return;
+    onPicked(picked.includes(next) ? picked.filter((item) => item !== next) : [...picked, next]);
+    onDraft('');
+  };
+
+  const addCustom = (title) => {
+    const next = String(title || '').trim();
+    if (next && !picked.includes(next)) onPicked([...picked, next]);
+    onDraft('');
+  };
+
+  const onKeyDown = (event) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setOpen(true);
+      setActive((index) => Math.min(index + 1, Math.max(options.length - 1, 0)));
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setActive((index) => Math.max(index - 1, 0));
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      if (open && options[active]) toggle(options[active]);
+      else addCustom(draft);
+    } else if (event.key === 'Backspace' && !draft && picked.length) {
+      onPicked(picked.slice(0, -1));
+    } else if (event.key === 'Escape') {
+      setOpen(false);
+    }
+  };
+
+  return (
+    <div>
+      <label className="an-lbl" htmlFor="an-topic">Mövzu və ya interval</label>
+      <div className={`tp-box${invalid ? ' err' : ''}`} ref={boxRef}>
+        <div className="tp-chips">
+          {picked.map((title) => (
+            <span className="tp-chip" key={title}>
+              {title}
+              <button type="button" aria-label={`${title} sil`} onClick={() => onPicked(picked.filter((item) => item !== title))}>
+                <X size={12} />
+              </button>
+            </span>
+          ))}
+          <input
+            id="an-topic"
+            type="text"
+            value={draft}
+            placeholder={picked.length ? '' : 'Üçbucaqlar'}
+            autoComplete="off"
+            onChange={(event) => {
+              onDraft(event.target.value);
+              setOpen(true);
+            }}
+            onFocus={() => setOpen(true)}
+            onKeyDown={onKeyDown}
+          />
+        </div>
+        <button type="button" className="tp-toggle" aria-label="Mövzular" onClick={() => setOpen((value) => !value)}>
+          <ChevronDown size={18} />
+        </button>
+        {open ? (
+          <div className="tp-pop" role="listbox" aria-multiselectable="true">
+            {picked.length ? <div className="tp-ph">{picked.length} seçilib</div> : null}
+            {options.length ? options.map((title, index) => (
+              <button
+                type="button"
+                role="option"
+                aria-selected={picked.includes(title)}
+                key={title}
+                className={index === active ? 'on' : undefined}
+                onMouseEnter={() => setActive(index)}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => toggle(title)}
+              >
+                <span className={`tp-ck${picked.includes(title) ? ' on' : ''}`}><Check size={14} /></span>
+                <TopicLabel title={title} query={draft.trim()} />
+              </button>
+            )) : (
+              <div className="tp-empty">
+                {draft.trim() ? `Heç nə tapılmadı. Enter basaraq «${draft.trim()}» əlavə edin.` : 'Heç nə tapılmadı.'}
+              </div>
+            )}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function TopicLabel({ title, query }) {
+  if (!query) return title;
+  const index = foldTopic(title).indexOf(foldTopic(query));
+  if (index < 0) return title;
+  return (
+    <>
+      {title.slice(0, index)}
+      <mark>{title.slice(index, index + query.length)}</mark>
+      {title.slice(index + query.length)}
+    </>
   );
 }

@@ -1,10 +1,10 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
-import { BookOpen, GraduationCap, Megaphone, Trophy, Upload, UserCheck, Users } from 'lucide-react';
+import { BookOpen, Download, GraduationCap, Info, Megaphone, Trophy, Upload, UserCheck, Users } from 'lucide-react';
 import AppShell from '../components/AppShell';
 import { Skeleton } from '../components/ui';
 import { fetchGroupsForTeacher } from '../lib/examApi';
 import { AuthContext } from '../context/AuthContext';
-import { formatDateTime, unwrapList } from '../lib/utils';
+import { unwrapList } from '../lib/utils';
 import API from '../api/axios';
 import {
   difficultyLabelAz,
@@ -12,6 +12,7 @@ import {
   patchRepublicWinner,
   republicAdminExams,
   republicMonthLabel,
+  republicMonthList,
   republicNextMonthKey,
   republicPlan,
   republicResults,
@@ -21,7 +22,7 @@ import {
   winnerSlotsFor,
 } from '../lib/republicExam';
 import { practiceAdminStudents, practiceAdminTeachers, PRACTICE_TEACHER_ID } from '../lib/practice';
-import { sendUrgentBroadcast, urgentBroadcasts } from '../lib/urgentBroadcast';
+import { sendUrgentBroadcast } from '../lib/urgentBroadcast';
 import { publishUrgentHub } from '../lib/pushNotify';
 
 function isActiveStudent(u) {
@@ -35,26 +36,38 @@ function initials(name) {
   return ((parts[0]?.[0] || 'A') + (parts[1]?.[0] || '')).toUpperCase();
 }
 
-function Seg({ options, value, onChange }) {
+function Seg({ name, options, value, onChange }) {
   return (
-    <div className="flex rounded-full bg-[#12141a] p-1">
-      {options.map(([id, label]) => {
-        const on = String(value) === String(id);
-        return (
-          <button
-            key={id}
-            type="button"
-            onClick={() => onChange(id)}
-            className={`min-h-10 flex-1 rounded-full px-2 text-[13px] font-extrabold ${
-              on ? 'bg-[#7c6aff] text-white' : 'text-white/40'
-            }`}
-          >
-            {label}
-          </button>
-        );
-      })}
+    <div className="ad-seg" role="radiogroup">
+      {options.map(([id, label]) => (
+        <label key={id}>
+          <input type="radio" name={name} checked={String(value) === String(id)} onChange={() => onChange(id)} />
+          <span>{label}</span>
+        </label>
+      ))}
     </div>
   );
+}
+
+function csvFile(name, rows) {
+  const text = `\ufeff${rows.map((row) => row.map((cell) => {
+    const value = String(cell ?? '');
+    return /[;"\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+  }).join(';')).join('\r\n')}`;
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+function minutesOf(row) {
+  const seconds = Number(row.durationSeconds);
+  if (!Number.isFinite(seconds)) return '—';
+  return `${Math.max(1, Math.round(seconds / 60))} dəq`;
 }
 
 export default function AdminDashboard() {
@@ -68,10 +81,28 @@ export default function AdminDashboard() {
   const [plan, setPlan] = useState(() => republicPlan(nextMonth));
   const [tick, setTick] = useState(0);
   const [urgentText, setUrgentText] = useState('');
-  const [urgentMsg, setUrgentMsg] = useState('');
-  const [sentNotes, setSentNotes] = useState(() => urgentBroadcasts());
+  const [showTeachers, setShowTeachers] = useState(false);
+  const [quizReady, setQuizReady] = useState(false);
+  const [confirmSend, setConfirmSend] = useState(false);
+  const [sendingUrgent, setSendingUrgent] = useState(false);
+  const [toast, setToast] = useState('');
+  const [republicMonth, setRepublicMonth] = useState(() => {
+    const list = republicMonthList();
+    return list.find((month) => republicResults(month).length) || list[0] || '';
+  });
+  const [nameQuery, setNameQuery] = useState('');
+  const [showAllRows, setShowAllRows] = useState(false);
 
-  const patchPlan = (patch) => setPlan(saveRepublicPlan(nextMonth, patch));
+  const patchPlan = (patch) => {
+    setQuizReady(false);
+    setPlan(saveRepublicPlan(nextMonth, { ...patch, memorizedAt: '' }));
+  };
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = window.setTimeout(() => setToast(''), 2600);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
   useEffect(() => {
     if (user?.practice && !plan.pdfArrived) {
@@ -122,298 +153,353 @@ export default function AdminDashboard() {
   const activeStudents = students.filter(isActiveStudent);
   const activeTeachers = teachers.filter((t) => (t.isAccessEnabled ?? t.IsAccessEnabled) !== false);
   const exams = useMemo(() => republicAdminExams(), [tick, plan]);
-  const winners = republicWinners();
-  const canMemorize = Boolean(plan.pdfArrived || plan.pdfDataUrl);
 
   const onPdf = (file) => {
     if (!file) return;
+    if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) {
+      setToast('Yalnız PDF faylı seçin');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
-      patchPlan({
+      setPlan(saveRepublicPlan(nextMonth, {
         pdfArrived: true,
         pdfName: file.name,
         pdfDataUrl: String(reader.result || ''),
         memorizedAt: '',
-      });
+      }));
     };
     reader.readAsDataURL(file);
   };
 
+  const sendUrgent = async () => {
+    const text = urgentText;
+    setConfirmSend(false);
+    const row = sendUrgentBroadcast(text, user);
+    if (!row) return;
+    setUrgentText('');
+    setSendingUrgent(true);
+    try {
+      await publishUrgentHub(text, user);
+      setToast('Mesaj hamıya göndərildi');
+    } catch {
+      setToast('Yazıldı. Telefon bildirişi üçün serverə çatmadı — daxil olanda görünəcək.');
+    } finally {
+      setSendingUrgent(false);
+    }
+  };
+
+  const monthRows = republicResults(republicMonth);
+  const places = winnerSlotsFor(monthRows.length);
+  const photoById = Object.fromEntries(republicWinners(republicMonth).map((row) => [String(row.userId), row.photo || '']));
+  const allMonths = republicMonthList();
+  const allParticipants = allMonths.flatMap((month) => republicResults(month).map((row) => ({ ...row, month })));
+  const uniquePeople = new Set(allParticipants.map((row) => String(row.userId))).size;
+  const filteredRows = monthRows.filter((row) => String(row.fullName || '').toLocaleLowerCase('az').includes(nameQuery.trim().toLocaleLowerCase('az')));
+  const shownRows = showAllRows ? filteredRows : filteredRows.slice(0, 10);
+  const shownTeachers = showTeachers ? activeTeachers : activeTeachers.slice(0, 6);
+  const pdfReady = Boolean(plan.pdfArrived || plan.pdfDataUrl);
+  const canSendQuiz = quizReady && pdfReady && !plan.memorizedAt;
+
+  const participantLine = (row, index) => [
+    index + 1,
+    row.fullName || '',
+    row.teacherName || '',
+    row.grade || row.cls || '',
+    `${row.percent ?? 0}%`,
+    row.correct ?? '',
+    row.total ?? '',
+    minutesOf(row),
+  ];
+
   const stats = [
     { icon: BookOpen, label: 'İmtahanlar', value: exams.length },
     { icon: GraduationCap, label: 'Müəllimlər', value: activeTeachers.length },
-    { icon: UserCheck, label: 'Aktiv tələbələr', value: activeStudents.length },
+    { icon: UserCheck, label: 'Aktiv tələbələr', value: activeStudents.length, red: true },
     { icon: Users, label: 'Bütün tələbələr', value: students.length },
   ];
 
+  const pdfNote = plan.memorizedAt
+    ? 'Növbəti imtahan ayın sonunda paylaşılacaq.'
+    : !quizReady && !pdfReady
+      ? 'Əvvəlcə quiz əldə edin və PDF yükləyin. Göndərilmədən paylaşılmır.'
+      : !quizReady
+        ? 'Göndərmək üçün quiz əldə edin.'
+        : !pdfReady
+          ? 'Göndərmək üçün PDF yükləyin.'
+          : 'Hazırdır. Göndərilmədən paylaşılmır.';
+
   return (
-    <AppShell title="Ev">
+    <AppShell tone="paper" title="Ev">
+      <span className="ad-role">Admin</span>
       {loading ? (
-        <div className="grid gap-3 grid-cols-2">
-          <Skeleton className="h-28 bg-[#171a22]" />
-          <Skeleton className="h-28 bg-[#171a22]" />
-          <Skeleton className="h-28 bg-[#171a22]" />
-          <Skeleton className="h-28 bg-[#171a22]" />
+        <div className="ad-stats">
+          <Skeleton className="h-36 rounded-[22px]" />
+          <Skeleton className="h-36 rounded-[22px]" />
+          <Skeleton className="h-36 rounded-[22px]" />
+          <Skeleton className="h-36 rounded-[22px]" />
         </div>
       ) : (
-        <div className="space-y-4 pb-24">
-          <div className="flex flex-wrap gap-2">
-            <span className="rounded-full bg-[#7c6aff] px-3 py-1 text-xs font-extrabold">Admin</span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
+        <>
+          <section className="ad-stats" aria-label="Ümumi göstəricilər">
             {stats.map((row) => {
               const Icon = row.icon;
               return (
-                <section key={row.label} className="rounded-[26px] bg-[#171a22] p-4 ring-1 ring-white/[0.06]">
-                  <span className="grid h-10 w-10 place-items-center rounded-2xl bg-[#7c6aff]/15 text-[#9d93ff]">
-                    <Icon size={18} />
-                  </span>
-                  <p className="mt-4 text-sm font-semibold text-white/45">{row.label}</p>
-                  <p className="mt-1 text-3xl font-black">{row.value}</p>
-                </section>
+                <article key={row.label} className="ad-sc">
+                  <span className={`ad-ic${row.red ? ' r' : ''}`}><Icon size={22} /></span>
+                  <div>
+                    <small>{row.label}</small>
+                    <b>{row.value}</b>
+                  </div>
+                </article>
               );
             })}
-          </div>
-          <section className="rounded-[28px] bg-[#2a1c12] p-4 ring-1 ring-[#f0b429]/25">
-            <p className="flex items-center gap-2 text-lg font-black">
-              <Megaphone size={18} className="text-[#f0b429]" /> Təcili mesaj
-            </p>
-            <p className="mt-1 text-sm font-semibold text-white/50">
-              Göndərəndə telefon bildirişi gedir — proqram bağlı olsa belə. İstifadəçi bir dəfə «Bildirişi aç» basmış olmalıdır. Daxil olanda da pəncərə çıxır.
-            </p>
+          </section>
+
+          <section className="ad-card ad-urgent">
+            <h2><Megaphone size={22} /> Təcili mesaj</h2>
+            <p>Göndərəndə telefon bildirişi gedir — proqram bağlı olsa belə. İstifadəçi bir dəfə «Bildirişi aç» basmış olmalıdır. Daxil olanda da pəncərə çıxır.</p>
             <textarea
+              maxLength={800}
               value={urgentText}
-              onChange={(e) => setUrgentText(e.target.value.slice(0, 800))}
-              rows={4}
+              aria-label="Təcili mesaj"
               placeholder="Məsələn: Bu gün saat 20:00-da sistem yenilənəcək..."
-              className="mt-3 w-full resize-none rounded-[20px] bg-[#12141a] px-4 py-3 text-sm font-semibold text-white outline-none ring-1 ring-white/10 placeholder:text-white/30"
+              onChange={(e) => setUrgentText(e.target.value.slice(0, 800))}
             />
-            <div className="mt-2 flex items-center justify-between gap-3">
-              <p className="text-xs font-bold text-white/35">{urgentText.trim().length}/800</p>
-              <button
-                type="button"
-                disabled={!urgentText.trim()}
-                onClick={async () => {
-                  const text = urgentText;
-                  const row = sendUrgentBroadcast(text, user);
-                  if (!row) return;
-                  setUrgentText('');
-                  try {
-                    const hub = await publishUrgentHub(text, user);
-                    setSentNotes(urgentBroadcasts());
-                    setUrgentMsg(`Göndərildi — ${hub.delivered ?? 0} telefona bildiriş getdi.`);
-                  } catch {
-                    setSentNotes(urgentBroadcasts());
-                    setUrgentMsg('Yazıldı. Telefon bildirişi üçün serverə çatmadı — daxil olanda görünəcək.');
-                  }
-                }}
-                className="inline-flex min-h-11 items-center rounded-full bg-[#f0b429] px-5 text-sm font-extrabold text-[#3a2a00] disabled:opacity-40"
-              >
+            <div className="ad-ur">
+              <span>{urgentText.length}/800</span>
+              <button type="button" className="ad-btn" disabled={!urgentText.trim() || sendingUrgent} onClick={() => setConfirmSend(true)}>
                 Hamıya göndər
               </button>
             </div>
-            {urgentMsg ? <p className="mt-2 text-sm font-bold text-[#f0b429]">{urgentMsg}</p> : null}
-            {sentNotes.length ? (
-              <ul className="mt-4 space-y-2">
-                {sentNotes.slice(0, 5).map((row) => (
-                  <li key={row.id} className="rounded-[18px] bg-[#12141a] px-3 py-3">
-                    <p className="text-sm font-extrabold leading-snug">{row.text}</p>
-                    <p className="mt-1 text-[11px] font-semibold text-white/40">
-                      {row.at ? formatDateTime(row.at) : ''}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
           </section>
 
-          <p className="flex items-start gap-2 text-sm font-semibold text-white/45">
-            <span className="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full bg-white/10 text-[10px]">i</span>
-            Aktiv tələbə: silinməyib və girişi açıqdır.
-          </p>
-
-          <section className="rounded-[28px] bg-[#171a22] p-4 ring-1 ring-white/[0.06]">
-            <div className="flex items-end justify-between gap-3">
+          <section className="ad-card">
+            <div className="ad-sh">
               <div>
-                <h3 className="text-lg font-black">Müəllimlər və qruplar</h3>
-                <p className="mt-0.5 text-sm font-semibold text-white/40">Baza üzrə</p>
+                <h2>Müəllimlər və qruplar</h2>
+                <p>Baza üzrə</p>
               </div>
             </div>
-            <ul className="mt-3 space-y-2">
-              {activeTeachers.map((teacher) => {
+            {shownTeachers.length ? <ul className="ad-rows">
+              {shownTeachers.map((teacher) => {
                 const id = teacher.id ?? teacher.Id;
                 const name = teacher.fullName || teacher.FullName || teacher.email;
                 const groups = teacherGroups[id] || [];
                 return (
-                  <li key={id} className="flex items-center gap-3 rounded-[22px] bg-[#12141a] px-3 py-3">
-                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#7c6aff] text-sm font-black">
-                      {initials(name)}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-extrabold">{name}</p>
-                      <p className="text-sm font-semibold text-white/40">{groups.map((g) => g.name || g.number).join(', ') || 'Qrup yoxdur'}</p>
+                  <li key={id} className="ad-row">
+                    <span className="ad-av" aria-hidden="true">{initials(name)}</span>
+                    <div className="ad-who">
+                      <h3>{name}</h3>
+                      <p>{groups.map((g) => g.name || g.number).filter(Boolean).join(', ') || 'Qrup yoxdur'}</p>
                     </div>
-                    <span className="text-sm font-extrabold text-white/45">{groups.length} qrup</span>
+                    <span className="ad-n">{groups.length} qrup</span>
                   </li>
                 );
               })}
-            </ul>
+            </ul> : <div className="ad-empty"><b>Müəllim yoxdur</b></div>}
+            {activeTeachers.length > 6 ? (
+              <button type="button" className="ad-pill ad-more" onClick={() => setShowTeachers((value) => !value)}>
+                {showTeachers ? 'Daha az göstər' : `Hamısını göstər (${activeTeachers.length})`}
+              </button>
+            ) : null}
           </section>
 
-          <section className="rounded-[28px] bg-[#171a22] p-4 ring-1 ring-white/[0.06]">
-            <div className="flex items-start justify-between gap-3">
+          <section className="ad-card">
+            <div className="ad-sh">
               <div>
-                <h3 className="text-lg font-black">Sınağın çətinliyi</h3>
-                <p className="mt-1 text-sm font-extrabold text-[#9d93ff]">Respublika sınağı · {republicMonthLabel(nextMonth)}</p>
-                <p className="mt-2 text-sm font-semibold leading-snug text-white/45">
-                  Sual sayı, mövzu aralığı və dərəcəni siz seçirsiniz. PDF əvvəlcədən gəlir — baxıb yaddaşa vurun, növbəti imtahan ayın sonunda paylaşılır.
-                </p>
+                <h2>Sınağın çətinliyi</h2>
+                <p className="ad-sub">Respublika sınağı · {republicMonthLabel(nextMonth)}</p>
               </div>
-              <span className="shrink-0 rounded-full bg-[#7c6aff] px-3 py-1 text-xs font-extrabold">
-                İndi: {difficultyLabelAz(plan.difficulty)}
-              </span>
+              <span className="ad-chip">İndi: {difficultyLabelAz(plan.difficulty)}</span>
             </div>
-
-            <p className="mt-4 mb-2 text-xs font-extrabold uppercase tracking-wide text-white/35">Çətinlik</p>
-            <Seg
-              options={[['asan', 'Asan'], ['orta', 'Orta'], ['çətin', 'Çətin']]}
-              value={plan.difficulty}
-              onChange={(id) => patchPlan({ difficulty: id, memorizedAt: '' })}
-            />
-
-            <p className="mt-4 mb-2 text-xs font-extrabold uppercase tracking-wide text-white/35">Dərəcə</p>
-            <Seg
-              options={[['9', '9'], ['10', '10'], ['11', '11']]}
-              value={plan.grade}
-              onChange={(id) => patchPlan({ grade: id, memorizedAt: '' })}
-            />
-
-            <p className="mt-4 mb-2 text-xs font-extrabold uppercase tracking-wide text-white/35">Sual sayı</p>
-            <Seg
-              options={[['20', '20'], ['25', '25'], ['30', '30'], ['40', '40']]}
-              value={String(plan.questionCount)}
-              onChange={(id) => patchPlan({ questionCount: Number(id), memorizedAt: '' })}
-            />
-
-            <p className="mt-4 mb-2 text-xs font-extrabold uppercase tracking-wide text-white/35">Mövzu aralığı</p>
-            <div className="grid grid-cols-2 gap-2">
-              <label className="text-xs font-bold text-white/40">
-                Başlanğıc
-                <select
-                  className="mt-1 h-11 w-full rounded-2xl bg-[#12141a] px-3 text-sm font-extrabold text-white outline-none ring-1 ring-white/10"
-                  value={plan.topicFrom}
-                  onChange={(e) => patchPlan({ topicFrom: Number(e.target.value), memorizedAt: '' })}
-                >
-                  {topics.map((topic, index) => (
-                    <option key={`from-${index}`} value={index}>{topic}</option>
-                  ))}
+            <p className="ad-lead">Sual sayı, mövzu aralığı və dərəcəni siz seçirsiniz. PDF əvvəlcədən gəlir — baxıb göndərin, növbəti imtahan ayın sonunda paylaşılır.</p>
+            <span className="ad-lbl">Çətinlik</span>
+            <Seg name="diff" options={[['asan', 'Asan'], ['orta', 'Orta'], ['çətin', 'Çətin']]} value={plan.difficulty} onChange={(id) => patchPlan({ difficulty: id })} />
+            <span className="ad-lbl">Dərəcə</span>
+            <Seg name="cls" options={[['9', '9'], ['10', '10'], ['11', '11']]} value={plan.grade} onChange={(id) => patchPlan({ grade: id })} />
+            <span className="ad-lbl">Sual sayı</span>
+            <Seg name="cnt" options={[['20', '20'], ['25', '25'], ['30', '30'], ['40', '40']]} value={String(plan.questionCount)} onChange={(id) => patchPlan({ questionCount: Number(id) })} />
+            <span className="ad-lbl">Mövzu aralığı</span>
+            <div className="ad-two">
+              <label className="ad-sel">
+                <p>Başlanğıc</p>
+                <select aria-label="Başlanğıc mövzu" value={plan.topicFrom} onChange={(e) => {
+                  const from = Number(e.target.value);
+                  patchPlan({ topicFrom: from, topicTo: Math.max(from, Number(plan.topicTo) || 0) });
+                }}>
+                  {topics.map((topic, index) => <option key={`from-${topic}`} value={index}>{topic}</option>)}
                 </select>
               </label>
-              <label className="text-xs font-bold text-white/40">
-                Son
-                <select
-                  className="mt-1 h-11 w-full rounded-2xl bg-[#12141a] px-3 text-sm font-extrabold text-white outline-none ring-1 ring-white/10"
-                  value={plan.topicTo}
-                  onChange={(e) => patchPlan({ topicTo: Number(e.target.value), memorizedAt: '' })}
-                >
-                  {topics.map((topic, index) => (
-                    <option key={`to-${index}`} value={index}>{topic}</option>
-                  ))}
+              <label className="ad-sel">
+                <p>Son</p>
+                <select aria-label="Son mövzu" value={plan.topicTo} onChange={(e) => {
+                  const to = Number(e.target.value);
+                  patchPlan({ topicTo: to, topicFrom: Math.min(to, Number(plan.topicFrom) || 0) });
+                }}>
+                  {topics.map((topic, index) => <option key={`to-${topic}`} value={index}>{topic}</option>)}
                 </select>
               </label>
             </div>
-
-            <div className="mt-4 rounded-[22px] bg-[#12141a] p-3 ring-1 ring-white/[0.06]">
-              <p className="text-sm font-extrabold">{plan.pdfArrived ? 'PDF gəlib' : 'PDF gözlənilir'}</p>
-              <p className="mt-1 text-sm font-semibold text-white/45">
-                {plan.pdfName || 'Növbəti ayın respublika PDF-i'}
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-white/[0.06] px-4 text-sm font-extrabold">
-                  <Upload size={16} />
-                  PDF seç
-                  <input type="file" accept="application/pdf,.pdf" className="sr-only" onChange={(e) => onPdf(e.target.files?.[0])} />
+            <button type="button" className="ad-btn ad-get" onClick={() => { setQuizReady(true); setToast('Quiz əldə edildi'); }}>
+              Quiz əldə et
+            </button>
+            {quizReady ? (
+              <div className="ad-qres">
+                <b>Quiz seçildi:</b>
+                <span>{plan.questionCount} sual</span>
+                <span>{plan.grade}-ci sinif</span>
+                <span>{difficultyLabelAz(plan.difficulty)}</span>
+                <span>{topics[plan.topicFrom] || ''} → {topics[plan.topicTo] || ''}</span>
+              </div>
+            ) : null}
+            <div className={`ad-pdf${pdfReady ? ' ok' : ''}`}>
+              <h3>{pdfReady ? 'PDF hazırdır' : 'PDF gözlənilir'}</h3>
+              <p>{pdfReady ? plan.pdfName : 'Növbəti ayın respublika PDF-i'}</p>
+              <div className="ad-ab">
+                <label className="ad-pill">
+                  <Upload size={18} /> PDF yüklə
+                  <input type="file" accept="application/pdf,.pdf" hidden onChange={(e) => onPdf(e.target.files?.[0])} />
                 </label>
-                {plan.pdfDataUrl ? (
-                  <a
-                    href={plan.pdfDataUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex min-h-11 items-center rounded-full bg-white/[0.06] px-4 text-sm font-extrabold"
-                  >
-                    PDF-ə bax
-                  </a>
-                ) : null}
                 <button
                   type="button"
-                  disabled={!canMemorize}
+                  className="ad-btn"
+                  disabled={!canSendQuiz}
                   onClick={() => {
                     setPlan(memorizeRepublicPlan(nextMonth));
+                    setQuizReady(false);
                     setTick((n) => n + 1);
+                    setToast('Respublika sınağı göndərildi. Ayın sonunda paylaşılacaq.');
                   }}
-                  className="inline-flex min-h-11 items-center rounded-full bg-[#7c6aff] px-4 text-sm font-extrabold disabled:opacity-40"
                 >
-                  {plan.memorizedAt ? 'Yaddaşda' : 'Yaddaşa vur'}
+                  {plan.memorizedAt ? 'Göndərildi' : 'Göndər'}
                 </button>
               </div>
-              {plan.memorizedAt ? (
-                <p className="mt-3 text-sm font-semibold leading-snug text-[#f0b429]">
-                  Növbəti imtahan ayın sonunda paylaşılacaq.
-                </p>
-              ) : (
-                <p className="mt-3 text-sm font-semibold leading-snug text-white/40">
-                  Yaddaşa vurmadansa paylaşılmır.
-                </p>
-              )}
+              <p className="ad-nt">{pdfNote}</p>
             </div>
           </section>
 
-          <section className="rounded-[28px] bg-[#171a22] p-4 ring-1 ring-white/[0.06]">
-            <h3 className="text-lg font-black">Respublika sınağı qalibləri</h3>
-            <p className="mt-1 text-sm font-extrabold text-white/40">{republicMonthLabel()}</p>
-            <div className="mt-3 space-y-2 text-sm font-semibold text-white/55">
-              <p className="flex items-center gap-2"><Trophy size={16} className="text-[#f0b429]" /> Yer sayı iştirakçıya görədir: {winnerSlotsFor(republicResults().length) || 0}</p>
-              <p>Şəkil ana səhifədə müəllim adı ilə görünür</p>
-              <p>Kuponla 2 ₼ geri qaytarılır</p>
-            </div>
-            {winners.length ? winners.map((row, index) => (
-              <div key={row.userId} className="mt-3 rounded-[22px] bg-[#12141a] p-3">
-                <div className="flex items-center gap-3">
-                  <span className="grid h-12 w-12 place-items-center overflow-hidden rounded-full bg-white/10">
-                    {row.photo ? <img src={row.photo} alt="" className="h-full w-full object-cover" /> : <Users size={18} />}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-extrabold">{row.fullName}</p>
-                    <p className="text-sm font-semibold text-white/40">{row.percent}% · {row.teacherName || 'Müəllim yoxdur'}</p>
-                  </div>
-                  <span className="grid h-8 w-8 place-items-center rounded-full bg-[#f0b429] text-sm font-black text-[#3a2a08]">{index + 1}</span>
-                </div>
-                <label className="mt-3 flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-white/[0.06] text-sm font-extrabold">
-                  Şəkil seç
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="sr-only"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      const reader = new FileReader();
-                      reader.onload = () => {
-                        patchRepublicWinner(row.month, { ...row, photo: String(reader.result || '') });
-                        setTick((n) => n + 1);
-                      };
-                      reader.readAsDataURL(file);
-                    }}
-                  />
-                </label>
+          <section className="ad-card">
+            <div className="ad-sh">
+              <div>
+                <h2>Respublika sınağı qalibləri</h2>
+                <p>{republicMonthLabel(republicMonth)}</p>
               </div>
-            )) : (
-              <p className="mt-3 text-sm font-semibold text-white/40">Bu ay qalib yoxdur.</p>
+              <label className="ad-sel ad-date">
+                <p>Tarix</p>
+                <select aria-label="Respublika sınağı tarixi" value={republicMonth} onChange={(e) => { setRepublicMonth(e.target.value); setNameQuery(''); setShowAllRows(false); }}>
+                  {allMonths.map((month) => (
+                    <option key={month} value={month}>
+                      {republicMonthLabel(month)}{republicResults(month).length ? '' : ' (iştirakçı yoxdur)'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <p className="ad-note"><Trophy size={18} /><span>Yer sayı iştirakçıya görədir: {places}</span></p>
+            <p className="ad-note"><Info size={18} /><span>Şəkil ana səhifədə müəllim adı ilə görünür.</span></p>
+            <div className="ad-stats ad-stats3">
+              <article className="ad-sc"><span className="ad-ic"><Users size={22} /></span><div><small>Bu yarışda iştirakçı</small><b>{monthRows.length}</b></div></article>
+              <article className="ad-sc"><span className="ad-ic r"><BookOpen size={22} /></span><div><small>Qalib yer sayı</small><b>{places}</b></div></article>
+              <article className="ad-sc"><span className="ad-ic"><UserCheck size={22} /></span><div><small>Bütün yarışlarda adam sayı</small><b>{uniquePeople}</b><em>cəmi iştirak: {allParticipants.length}</em></div></article>
+            </div>
+            <div className="ad-ex">
+              <button type="button" className="ad-pill" disabled={!monthRows.length} onClick={() => { csvFile(`Respublika_${republicMonth}_siyahi.csv`, [['Yer', 'Ad və soyad', 'Müəllim', 'Sinif', 'Nəticə (%)', 'Düzgün cavab', 'Sual sayı', 'Müddət (dəq)'], ...monthRows.map(participantLine)]); setToast('CSV faylı yükləndi'); }}>
+                <Download size={18} /> Bu yarışın siyahısı · CSV
+              </button>
+              <button type="button" className="ad-pill" onClick={() => { csvFile('Respublika_butun_yarislar_siyahi.csv', [['Yarış', 'Yer', 'Ad və soyad', 'Müəllim', 'Sinif', 'Nəticə (%)', 'Düzgün cavab', 'Sual sayı', 'Müddət (dəq)'], ...allParticipants.map((row) => {
+                const place = republicResults(row.month).findIndex((item) => item.userId === row.userId);
+                return [republicMonthLabel(row.month), ...participantLine(row, Math.max(0, place))];
+              })]); setToast('CSV faylı yükləndi'); }}>
+                <Download size={18} /> Bütün yarışların siyahısı · CSV
+              </button>
+              <button type="button" className="ad-pill" onClick={() => { csvFile('Respublika_say_hesabati.csv', [['Yarış', 'İştirakçı sayı'], ...allMonths.map((month) => [republicMonthLabel(month), republicResults(month).length]), [], ['Cəmi iştirak (bütün yarışlar)', allParticipants.length], ['Adam sayı (fərqli şəxs)', uniquePeople]]); setToast('CSV faylı yükləndi'); }}>
+                <Download size={18} /> Say hesabatı · CSV
+              </button>
+            </div>
+            {monthRows.length ? (
+              <ul className="ad-win">
+                {monthRows.slice(0, places).map((row, index) => (
+                  <li key={row.userId} className="ad-wc">
+                    <span className={`ad-rk${index < 3 ? ` p${index + 1}` : ''}`}>{index + 1}</span>
+                    <div>
+                      <h3>{row.fullName}</h3>
+                      <p>{row.teacherName || 'Müəllim yoxdur'}{row.grade || row.cls ? ` · ${row.grade || row.cls}-ci sinif` : ''}</p>
+                    </div>
+                    <b>{row.percent}%</b>
+                    <label className="ad-photo">
+                      {photoById[String(row.userId)] ? 'Şəkil var' : 'Şəkil'}
+                      <input type="file" accept="image/*" hidden onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          patchRepublicWinner(republicMonth, { ...row, month: republicMonth, photo: String(reader.result || '') });
+                          setTick((n) => n + 1);
+                        };
+                        reader.readAsDataURL(file);
+                      }} />
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="ad-empty"><b>Bu ay qalib yoxdur</b>Bu yarışda hələ iştirakçı yoxdur.</div>
             )}
+            <div className="ad-tbar">
+              <h3>İştirakçı siyahısı</h3>
+              <input className="ad-srch" type="search" placeholder="Ad ilə axtar" aria-label="Ad ilə axtar" value={nameQuery} disabled={!monthRows.length} onChange={(e) => { setNameQuery(e.target.value); setShowAllRows(false); }} />
+            </div>
+            {monthRows.length ? (
+              filteredRows.length ? (
+                <div className="ad-tw">
+                  <table>
+                    <thead>
+                      <tr><th>Yer</th><th>Ad və soyad</th><th>Müəllim</th><th>Sinif</th><th>Nəticə</th><th>Düzgün</th><th>Müddət</th></tr>
+                    </thead>
+                    <tbody>
+                      {shownRows.map((row) => {
+                        const index = monthRows.findIndex((item) => item.userId === row.userId);
+                        const percent = Number(row.percent) || 0;
+                        return (
+                          <tr key={row.userId}>
+                            <td><span className={`ad-rk${index < 3 ? ` p${index + 1}` : ''}`}>{index + 1}</span></td>
+                            <td><b>{row.fullName}</b></td>
+                            <td>{row.teacherName || '—'}</td>
+                            <td>{row.grade || row.cls || '—'}</td>
+                            <td><div className="ad-sb"><div className="ad-pb"><i style={{ width: `${percent}%` }} /></div><b>{percent}%</b></div></td>
+                            <td>{row.correct ?? '—'} / {row.total ?? '—'}</td>
+                            <td>{minutesOf(row)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : <div className="ad-empty"><b>Heç nə tapılmadı</b>Başqa ad yazın.</div>
+            ) : null}
+            {filteredRows.length > 10 ? (
+              <button type="button" className="ad-pill ad-more" onClick={() => setShowAllRows((value) => !value)}>
+                {showAllRows ? 'Daha az göstər' : `Hamısını göstər (${filteredRows.length})`}
+              </button>
+            ) : null}
           </section>
-        </div>
+        </>
       )}
+
+      {confirmSend ? (
+        <div className="cb-dlg" onClick={(e) => { if (e.target === e.currentTarget) setConfirmSend(false); }}>
+          <div className="gp-sheet">
+            <div className="cb-dlg-h"><h2>Hamıya göndərilsin?</h2></div>
+            <p className="gp-hint">Mesaj bütün müəllim və tələbələrə telefon bildirişi kimi göndəriləcək. Bu əməliyyat geri qaytarıla bilməz.</p>
+            <div className="cb-dlg-f">
+              <button type="button" className="cb-no" onClick={() => setConfirmSend(false)}>Ləğv et</button>
+              <button type="button" className="cb-go" onClick={sendUrgent}>Göndər</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      <p className={`an-toast${toast ? ' show' : ''}`} role="status">{toast}</p>
     </AppShell>
   );
 }

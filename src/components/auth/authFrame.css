@@ -133,10 +133,6 @@
   padding: 0 9px;
 }
 
-.af-page select {
-  width: min(460px, 100%);
-}
-
 .af-page input:disabled,
 .af-page select:disabled {
   color: #666;

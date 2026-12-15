@@ -158,6 +158,9 @@ function TeacherForm() {
           </button>
         </div>
       </form>
+      <p className="af-quiet">
+        Hesabınız var? <Link to="/login">Daxil olun</Link>
+      </p>
     </AuthFrame>
   );
 }

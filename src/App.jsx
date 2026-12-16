@@ -7,6 +7,7 @@ import WeakExam from './pages/WeakExam';
 import TeacherStorage from './pages/TeacherStorage';
 import TeacherNotifications from './pages/TeacherNotifications';
 import StudentDashboard from './pages/StudentDashboard';
+import StudentNotifications from './pages/StudentNotifications';
 import ProtectedRoute from './components/ProtectedRoute';
 import QuestionBuilder from './pages/QuestionBuilder';
 import TakeExam from './pages/TakeExam';
@@ -232,6 +233,14 @@ function App() {
         element={
           <ProtectedRoute allowedRoles={['Student']}>
             <StudentDashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/student/notifications"
+        element={
+          <ProtectedRoute allowedRoles={['Student']}>
+            <StudentNotifications />
           </ProtectedRoute>
         }
       />

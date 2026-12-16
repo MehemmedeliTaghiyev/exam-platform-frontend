@@ -1,4 +1,4 @@
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useContext, useEffect, useState } from 'react';
 import {
   Archive,
@@ -28,6 +28,7 @@ import { useLocale } from '../context/LocaleContext';
 import { releaseOpenGroupStudents, releasePendingTeachers } from '../lib/examApi';
 import { teacherTokenRequests, TOKEN_EVENT, useTeacherTokens } from '../lib/tokens';
 import { useStudentWallet } from '../lib/studentWallet';
+import { useStudentNotices } from '../lib/studentNotices';
 import BrandLogo from './BrandLogo';
 import MonthlyExamAd from './MonthlyExamAd';
 import StudentAlerts from './StudentAlerts';
@@ -58,6 +59,7 @@ const navByRole = {
     { to: '/student/public', labelKey: 'nav.exams', icon: BookOpen },
     { to: '/student/teachers', labelKey: 'nav.findTeacher', icon: MapPin },
     { to: '/student/republic', labelKey: 'nav.republic', icon: Trophy },
+    { to: '/student/notifications', labelKey: 'nav.alerts', icon: Bell, badge: true },
     { to: '/student/account', labelKey: 'nav.profile', icon: UserRound },
   ],
   Admin: [
@@ -124,7 +126,7 @@ function QepikMark({ size = 18 }) {
   );
 }
 
-export default function AppShell({ title, children, mainClassName = '', action = null, onLeaveExam = null, tone = '' }) {
+export default function AppShell({ title, children, mainClassName = '', action = null, onLeaveExam = null, tone = '', heading = '' }) {
   const { user, logout } = useContext(AuthContext);
   const { t } = useLocale();
   const navigate = useNavigate();
@@ -135,6 +137,8 @@ export default function AppShell({ title, children, mainClassName = '', action =
   const [unread, setUnread] = useState(0);
   const tokens = useTeacherTokens(user);
   const wallet = useStudentWallet(user);
+  const studentNotes = useStudentNotices(user, role === 'Student' && !onLeaveExam);
+  const badgeCount = role === 'Student' ? studentNotes.unread : unread;
   useEffect(() => {
     if (!user || user.practice || (role !== 'Teacher' && role !== 'Admin')) return;
     releaseOpenGroupStudents().catch(() => {});
@@ -162,7 +166,7 @@ export default function AppShell({ title, children, mainClassName = '', action =
   }, [user, role]);
   const links = (navByRole[role] || navByRole.Student).filter((item) => {
     if (user?.practice) {
-      return item.to === '/teacher' || item.to === '/teacher/storage' || item.to === '/teacher/notifications' || item.to === '/teacher/weak' || item.to === '/teacher/cabinet' || item.to === '/teacher/new-students' || item.to === '/admin' || item.to === '/admin/teachers' || item.to === '/admin/users' || item.to === '/admin/exams' || item.to === '/student' || item.to === '/student/syllabus' || item.to === '/student/public' || item.to === '/student/teachers' || item.to === '/student/republic' || item.to === '/student/account' || item.to === '/student/wallet' || item.to === '/student/weekend' || item.to === '/teacher/ai';
+      return item.to === '/teacher' || item.to === '/teacher/storage' || item.to === '/teacher/notifications' || item.to === '/teacher/weak' || item.to === '/teacher/cabinet' || item.to === '/teacher/new-students' || item.to === '/admin' || item.to === '/admin/teachers' || item.to === '/admin/users' || item.to === '/admin/exams' || item.to === '/student' || item.to === '/student/syllabus' || item.to === '/student/public' || item.to === '/student/teachers' || item.to === '/student/republic' || item.to === '/student/notifications' || item.to === '/student/account' || item.to === '/student/wallet' || item.to === '/student/weekend' || item.to === '/teacher/ai';
     }
     return true;
   });
@@ -228,7 +232,7 @@ export default function AppShell({ title, children, mainClassName = '', action =
                 <NavLink key={item.to} to={item.to} end={item.end} onClick={guardNav} className={(state) => itemClass(item, state)}>
                   <Icon size={18} />
                   {t(item.labelKey)}
-                  {item.badge && unread > 0 ? <span className="shell-badge">{unread > 99 ? '99' : unread}</span> : null}
+                  {item.badge && badgeCount > 0 ? <span className="shell-badge">{badgeCount > 99 ? '99' : badgeCount}</span> : null}
                 </NavLink>
               );
             })}
@@ -259,8 +263,14 @@ export default function AppShell({ title, children, mainClassName = '', action =
                 </button>
               ) : null}
               <div>
-                <p className="shell-welcome">{greeting(t)}, {welcomeName}</p>
-                {title ? <h1 className="shell-title">{title}</h1> : null}
+                {heading === 'greeting' ? (
+                  <h1 className="shell-title shell-title-greet">{greeting(t)}, {welcomeName}</h1>
+                ) : (
+                  <>
+                    <p className="shell-welcome">{greeting(t)}, {welcomeName}</p>
+                    {title ? <h1 className="shell-title">{title}</h1> : null}
+                  </>
+                )}
               </div>
             </div>
             <div className="shell-top-actions">
@@ -277,15 +287,20 @@ export default function AppShell({ title, children, mainClassName = '', action =
               ) : null}
               {role === 'Student' ? (
                 <>
-                  {onLeaveExam ? null : <StudentAlerts />}
-                  <button
+                  {onLeaveExam || (paper && location.pathname !== '/student') ? null : paper ? (
+                    <Link to="/student/notifications" className="st-bell" aria-label="Bildirişlər">
+                      <Bell size={22} />
+                      {badgeCount > 0 ? <i /> : null}
+                    </Link>
+                  ) : <StudentAlerts />}
+                  {paper && location.pathname !== '/student' ? null : <button
                     type="button"
-                    className="shell-jeton"
+                    className={paper ? 'st-bal' : 'shell-jeton'}
                     onClick={() => (onLeaveExam ? onLeaveExam() : navigate('/student/wallet'))}
                     aria-label="Pul hesabı"
                   >
-                    <span>Balans: {Number(wallet.balance) || 0} manat</span>
-                  </button>
+                    {paper ? <>Balans: <b>{Number(wallet.balance) || 0} manat</b></> : <span>Balans: {Number(wallet.balance) || 0} manat</span>}
+                  </button>}
                 </>
               ) : null}
               {(role === 'Teacher' || role === 'Admin') && !paper ? (
@@ -329,7 +344,7 @@ export default function AppShell({ title, children, mainClassName = '', action =
             >
               <Icon size={18} />
               {t(item.labelKey)}
-              {item.badge && unread > 0 ? <span className="shell-badge">{unread > 99 ? '99' : unread}</span> : null}
+              {item.badge && badgeCount > 0 ? <span className="shell-badge">{badgeCount > 99 ? '99' : badgeCount}</span> : null}
             </NavLink>
           );
         })}

@@ -1,12 +1,9 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { useLocale } from '../context/LocaleContext';
 import AppShell from '../components/AppShell';
-import DreamUniversityCard from '../components/DreamUniversityCard';
-import StudentAlerts from '../components/StudentAlerts';
-import ExamRow from '../components/ExamRow';
-import { Button, Card, EmptyState, Skeleton } from '../components/ui';
+import { Button, Card } from '../components/ui';
 import {
   fetchAllPublicExams,
   fetchExam,
@@ -39,12 +36,22 @@ import {
 } from '../lib/dailyTopicPaper';
 import { studentSubscriptions } from '../lib/groupSubscriptions';
 import { studentCanSeeExam } from '../lib/syllabus';
+import { republicMonthTitle } from '../lib/republicExam';
 import { tbilisiYmd } from '../lib/mathCalendar';
 import { LIVE_WEEKLY_EXAM_ID, WEEKLY_SMOKE_EXAM_ID } from '../lib/weeklyMath';
 import { resolveStudentGrade } from '../lib/gradeSyllabus';
-import StreakFlame from '../components/StreakFlame';
 import LatexText from '../components/LatexText';
-import { Check } from 'lucide-react';
+import { Check, ChevronDown, Flame, X } from 'lucide-react';
+
+function untilMonthEnd(now = new Date()) {
+  const end = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const ms = Math.max(0, end.getTime() - now.getTime());
+  return {
+    d: Math.floor(ms / 86400000),
+    h: Math.floor((ms % 86400000) / 3600000),
+    m: Math.floor((ms % 3600000) / 60000),
+  };
+}
 
 export default function StudentDashboard() {
   const { user } = useContext(AuthContext);
@@ -57,6 +64,7 @@ export default function StudentDashboard() {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [tick, setTick] = useState(0);
+  const [rankOpen, setRankOpen] = useState(false);
 
   useEffect(() => {
     const timer = setInterval(() => setTick((n) => n + 1), 1000);
@@ -260,293 +268,153 @@ export default function StudentDashboard() {
     return subjectProgress(publicExams, history, Array.from(joined));
   }, [publicExams, history, exams, user?.id, user?.teacherId]);
 
+
+  const left = untilMonthEnd();
+  const dayNames = t('streak.days');
+  const subjects = fenStats.slice(0, 6);
+  const questionDone = Boolean(daily.done);
+
   return (
-    <AppShell title="">
+    <AppShell tone="paper" heading="greeting">
       {submittedNotice ? (
         <Card className="mb-6 text-center">
           <p className="text-lg font-extrabold">{t('student.submitted')}</p>
-          <p className="mt-2 text-sm text-[var(--muted)]">
-            {t('student.submittedText')}
-          </p>
+          <p className="mt-2 text-sm text-[var(--muted)]">{t('student.submittedText')}</p>
           <Button className="mt-4" variant="secondary" onClick={() => setSearchParams({})}>{t('common.close')}</Button>
         </Card>
       ) : null}
 
-      <div className="student-home">
-        <div className="student-home-primary">
-      <StudentAlerts variant="panel" />
-      <DreamUniversityCard user={user} />
-
-      <button
-        type="button"
-        onClick={() => navigate('/student/daily')}
-        className="card-vector mb-4 w-full rounded-[24px] bg-[var(--card)] p-4 text-left ring-1 ring-[var(--line)]"
-      >
-        <div className="flex items-center gap-2">
-          <StreakFlame streak={daily.peak || daily.streak} dying={daily.dying} size={36} />
-          <p className="text-xl font-black">{t('streak.title', { n: daily.streak })}</p>
-        </div>
-        <p className="mt-1 text-sm font-semibold text-[var(--muted)]">
-          {daily.dying > 0.12
-            ? t('streak.fade')
-            : daily.week.some((d) => d.today && d.done) || daily.done
-              ? t('streak.keep')
-              : t('streak.start')}
-        </p>
-        <div className="mt-4 grid grid-cols-7 gap-2">
-          {daily.week.map((day) => {
-            const labels = t('streak.days');
-            const name = Array.isArray(labels) ? labels[day.index] : '';
-            return (
-              <span key={day.key} className="grid justify-items-center gap-1.5">
-                <span
-                  className={`grid h-10 w-10 place-items-center rounded-full text-sm font-black ${
-                    day.done
-                      ? 'bg-[var(--accent)] text-[#3a2200]'
-                      : day.today
-                        ? 'ring-2 ring-[var(--accent)] text-[var(--accent)]'
-                        : 'ring-1 ring-[var(--line)] text-[var(--muted)]'
-                  }`}
-                >
-                  {day.done ? <Check size={18} strokeWidth={3} /> : ''}
-                </span>
-                <span className="text-[11px] font-bold text-[var(--muted)]">{name}</span>
-              </span>
-            );
-          })}
-        </div>
-      </button>
-
-      {day6.visible ? (
-        <button
-          type="button"
-          onClick={() => navigate(day6.done ? `/student/day6/result/${encodeURIComponent(day6.info.cycleKey)}` : '/student/day6')}
-          className="card-vector mb-4 w-full rounded-[24px] bg-[var(--card)] p-4 text-left ring-2 ring-[var(--accent)]"
-        >
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[var(--accent)]">6-cı gün · təkrar</p>
-          <p className="mt-1 text-lg font-black">{day6.info.label}</p>
-          <p className="mt-1 text-sm font-semibold text-[var(--muted)]">
-            {day6.done
-              ? `Verilib · ${day6.done.percent}%`
-              : `Əvvəlki 5 günün səhv və cavabsız sualları · ${day6.paper.questions?.length || 0} sual`}
-          </p>
-          <span className="mt-4 flex min-h-12 items-center justify-center rounded-full bg-[linear-gradient(180deg,#ffb84a,#f5a623)] text-sm font-extrabold text-[#3a2200]">
-            {day6.done ? 'Nəticəyə bax' : 'Təkrar sınağı aç'}
-          </span>
-        </button>
-      ) : null}
-
-      {dayQuiz?.topic ? (
-        <button
-          type="button"
-          onClick={() => openDayQuiz(dayQuiz)}
-          className="card-vector mb-4 w-full rounded-[24px] bg-[var(--card)] p-4 text-left ring-2 ring-[var(--accent)]"
-        >
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[var(--accent)]">Günün sınağı</p>
-          <p className="mt-1 text-lg font-black">{dayQuiz.topic}</p>
-          <p className="mt-1 line-clamp-2 text-sm font-semibold text-[var(--muted)]">
-            {dayQuizDoneLabel(dayQuiz, primaryDone)
-              || (dayQuiz.exam
-                ? [
-                  dayQuiz.bandLabel,
-                  String(dayQuiz.exam.title || '').replace(/VIS:(public|private)\s*/gi, '').trim(),
-                ].filter(Boolean).join(' · ')
-                : `${dayQuiz.bandLabel || 'Orta'} · ${primaryPaper?.questions?.length || 10} sual · son keçilən mövzu`)}          </p>
-          <span className="mt-4 flex min-h-12 items-center justify-center rounded-full bg-[linear-gradient(180deg,#ffb84a,#f5a623)] text-sm font-extrabold text-[#3a2200]">
-            {dayQuizDoneLabel(dayQuiz, primaryDone) ? 'Nəticəyə bax' : 'Sınağı aç'}
-          </span>
-        </button>
-      ) : null}
-
-      {reviewQuiz?.topic ? (
-        <button
-          type="button"
-          onClick={() => openDayQuiz(reviewQuiz)}
-          className="card-vector mb-4 w-full rounded-[24px] bg-[var(--card)] p-4 text-left ring-1 ring-[var(--line)]"
-        >
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[var(--accent)]">Əvvəlki mövzu · təkrar</p>
-          <p className="mt-1 text-lg font-black">{reviewQuiz.topic}</p>
-          <p className="mt-1 line-clamp-2 text-sm font-semibold text-[var(--muted)]">
-            {dayQuizDoneLabel(reviewQuiz, reviewDone)
-              || (reviewQuiz.exam
-                ? [
-                  reviewQuiz.bandLabel,
-                  String(reviewQuiz.exam.title || '').replace(/VIS:(public|private)\s*/gi, '').trim(),
-                ].filter(Boolean).join(' · ')
-                : `${reviewQuiz.bandLabel || 'Orta'} · ${reviewPaper?.questions?.length || 10} sual · keçilmiş mövzuların təkrarı`)}
-          </p>
-          <span className="mt-4 flex min-h-12 items-center justify-center rounded-full bg-[linear-gradient(180deg,#ffb84a,#f5a623)] text-sm font-extrabold text-[#3a2200]">
-            {dayQuizDoneLabel(reviewQuiz, reviewDone) ? 'Nəticəyə bax' : 'Təkrar sınağı aç'}
-          </span>
-        </button>
-      ) : null}
-
-      <button
-        type="button"
-        onClick={() => navigate('/student/daily')}
-        className="card-vector mb-4 w-full rounded-[24px] bg-[var(--card)] p-4 text-left ring-1 ring-[var(--line)]"
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[var(--accent)]">{t('daily.badge')}</p>
-            <p className="mt-1 text-lg font-black">{t('daily.title')}</p>
-            <p className="mt-1 text-sm font-semibold text-[var(--muted)]">{daily.q.subject}</p>
-          </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg)] px-2.5 py-1 text-sm font-black">
-            <StreakFlame streak={daily.peak || daily.streak} dying={daily.dying} size={18} /> {daily.streak}
-          </span>
-        </div>
-        <div className="mt-3 line-clamp-2 text-sm font-extrabold leading-snug">
-          <LatexText text={daily.q.text} />
-        </div>
-        <span className="mt-4 flex min-h-12 items-center justify-center rounded-full bg-[linear-gradient(180deg,#ffb84a,#f5a623)] text-sm font-extrabold text-[#3a2200]">
-          {daily.done ? t('daily.answered') : t('daily.open')}
-        </span>
-      </button>
-
-      <section className="card-vector mb-4 rounded-[24px] bg-[var(--card)] p-4 ring-1 ring-[var(--line)]">
-        <div className="mb-3 flex items-end justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[var(--accent)]">{t('daily.ranking')}</p>
-            <p className="mt-1 text-sm font-semibold text-[var(--muted)]">Top 5 · hər yeni sualda sıfırlanır</p>
-          </div>
-          <button type="button" className="text-xs font-extrabold text-[var(--accent)]" onClick={() => navigate('/student/daily')}>
-            Aç
-          </button>
-        </div>
-        <div className="space-y-2">
-          {(daily.top || []).map((row) => (
-            <div key={row.id} className="flex items-center gap-3 rounded-2xl bg-[var(--bg)] px-3 py-2.5">
-              <span className="w-6 text-sm font-black text-[var(--muted)]">{row.rank}</span>
-              <span className={`min-w-0 flex-1 truncate text-sm font-extrabold ${row.you ? 'text-[var(--accent)]' : ''}`}>{row.name}</span>
-              <span className={row.correct ? 'text-[#22c55e]' : 'text-[#ef4444]'}>{row.correct ? '✓' : '✕'}</span>
-              <span className="w-12 text-right text-xs font-black tabular-nums">{formatHms(row.durationSeconds).slice(-5)}</span>
-            </div>
-          ))}
-          {daily.you && daily.you.rank > 5 ? (
-            <div className="rank-you flex items-center gap-3 rounded-2xl px-3 py-2.5">
-              <span className="w-6 text-sm font-black text-[var(--accent)]">{daily.you.rank}</span>
-              <span className="min-w-0 flex-1 truncate text-sm font-extrabold">{t('result.you')}</span>
-              <span className={daily.you.correct ? 'text-[#22c55e]' : 'text-[#ef4444]'}>{daily.you.correct ? '✓' : '✕'}</span>
+      <section className="st-hero" aria-labelledby="st-republic">
+        <div>
+          <span className="st-live"><i />Reklam · İmtahan açıqdır</span>
+          <h2 id="st-republic">{republicMonthTitle()}</h2>
+          <p>Sillabus mövzularından qarışıq sınaq. Səviyyəni ölç.</p>
+          {subjects.length ? (
+            <div className="st-chips">
+              {subjects.map((row, index) => <span key={row.subject} className={index === 0 ? 'on' : ''}>{row.subject}</span>)}
             </div>
           ) : null}
-          {!daily.top?.length ? (
-            <p className="text-sm font-semibold text-[var(--muted)]">Hələ cavab yoxdur — ilk sən ol.</p>
-          ) : null}
+        </div>
+        <div>
+          <span className="st-lb">Bağlanır</span>
+          <div className="st-cd" aria-live="off">
+            <div><b>{left.d}</b><small>gün</small></div>
+            <div><b>{left.h}</b><small>saat</small></div>
+            <div><b>{left.m}</b><small>dəq</small></div>
+          </div>
+          <Link className="st-btn" to="/student/republic">Sillabus · qarışıq sınaq</Link>
         </div>
       </section>
 
-      {weekend.visible ? (
-      <button
-        type="button"
-        onClick={() => navigate(weekend.done ? `/student/weekend/result/${encodeURIComponent(weekend.win.week)}` : '/student/weekend')}
-        className="card-vector mb-6 w-full rounded-[24px] bg-[var(--card)] p-4 text-left ring-1 ring-[var(--line)]"
-      >
-        <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[var(--accent)]">{t('student.weekend')}</p>
-        <p className="mt-2 text-lg font-black">{weekend.win.label}</p>
-        <p className="mt-1 text-sm font-semibold text-[var(--muted)]">
-          {weekend.done
-            ? t('student.weekendDone', { pct: weekend.done.percent })
-            : weekend.open
-              ? t('student.weekendOpen', { n: weekend.paper.questions?.length || 0 })
-              : t('student.weekendSoon')}
-        </p>
-        <span className="mt-4 flex min-h-12 items-center justify-center rounded-full bg-[linear-gradient(180deg,#ffb84a,#f5a623)] text-sm font-extrabold text-[#3a2200]">
-          {weekend.done ? t('student.viewResult') : weekend.open ? t('student.startChallenge') : t('student.soon')}
-        </span>
-      </button>
-      ) : null}
-        </div>
-        <aside className="student-home-aside">
-      <div className="mb-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-bold">{t('student.subjects')}</h2>
-          <Button variant="secondary" onClick={() => navigate('/student/public')}>{t('nav.examPlace')}</Button>
-        </div>
-        {fenStats.length === 0 ? (
-          <div className="card-vector rounded-[22px] bg-[var(--card)] px-4 py-5 text-sm font-semibold text-[var(--muted)] ring-1 ring-[var(--line)]">
-            {t('student.noSubjects')}
-          </div>
-        ) : (
-          <div className="grid gap-3">
-            {fenStats.map((row) => {
-              const pct = row.total ? Math.min(100, Math.round((row.entered / row.total) * 100)) : 0;
-              const letter = String(row.subject || '?').trim().charAt(0).toUpperCase();
-              const bar = pct >= 70 ? 'bg-[#2ee07a]' : 'bg-[var(--accent)]';
-              const badge = pct >= 70 ? 'bg-[#2ee07a]/18 text-[#2ee07a]' : 'bg-[var(--accent)]/18 text-[var(--accent)]';
-              return (
-                <button
-                  key={row.subject}
-                  type="button"
-                  onClick={() => navigate(`/student/public?subject=${encodeURIComponent(row.subject)}`)}
-                  className="card-vector flex items-center gap-3 rounded-[22px] bg-[var(--card)] px-4 py-4 text-left ring-1 ring-[var(--line)]"
-                >
-                  <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl text-sm font-black ${badge}`}>{letter}</span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[15px] font-extrabold leading-tight">{row.subject}</p>
-                    <p className="mt-0.5 text-xs font-semibold text-[var(--muted)]">{t('student.examCount', { entered: row.entered, total: row.total })}</p>
-                    <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-white/10">
-                      <span className={`block h-full rounded-full ${bar}`} style={{ width: `${pct}%` }} />
-                    </span>
-                  </div>
-                  <span className="shrink-0 text-sm font-black text-[var(--muted)]">{pct}%</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-        <button
-          type="button"
-          onClick={() => navigate('/student/progress')}
-          className="card-vector mt-3 w-full rounded-[22px] bg-[var(--card)] px-4 py-4 text-left ring-1 ring-[var(--line)]"
-        >
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[var(--accent)]">{t('student.progress')}</p>
-          <p className="mt-1 text-lg font-black">{t('progress.title')}</p>
-          <p className="mt-1 text-sm font-semibold text-[var(--muted)]">{t('student.progressText')}</p>
-        </button>
-      </div>
-
-      <div className="card-vector min-w-0 overflow-hidden rounded-[28px] bg-[var(--card)] p-4 ring-1 ring-[var(--line)]">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="min-w-0 truncate text-lg font-bold">{t('student.latest')}</h2>
-          <button
-            type="button"
-            onClick={() => navigate('/student/public')}
-            className="shrink-0 text-xs font-extrabold text-[var(--accent)]"
-          >
-            {t('common.all')}
-          </button>
-        </div>
-        {loading ? (
-          <div className="space-y-2">
-            <Skeleton className="h-16 rounded-[22px]" />
-            <Skeleton className="h-16 rounded-[22px]" />
-          </div>
-        ) : latestExams.length === 0 ? (
-          <EmptyState
-            title={t('student.noExams')}
-            text={t('student.noExamsText')}
-            action={
-              <Button variant="secondary" onClick={() => navigate('/student/public')}>
-                {t('nav.examPlace')}
-              </Button>
-            }
-          />
-        ) : (
-          <div className="exam-board-list">
-            {latestExams.map((exam) => (
-              <ExamRow
-                key={exam.id}
-                exam={exam}
-                mine={history.find((row) => String(row.examId) === String(exam.id))}
-                onOpen={isExamScheduled(exam) ? undefined : () => openExam(exam)}
-              />
+      <div className="st-row2">
+        <section className="st-card st-fit">
+          <div className="st-fl"><Flame size={30} /><h2>{t('streak.title', { n: daily.streak })}</h2></div>
+          <p className="st-sub">Bu gün test et, seriyanı qoru</p>
+          <div className="st-week">
+            {daily.week.map((day) => (
+              <div key={day.key} className={day.today ? 't' : ''}>
+                <span className={`d${day.done ? ' done' : ''}${day.today ? ' today' : ''}`}>
+                  {day.done ? <Check size={22} strokeWidth={3} /> : null}
+                </span>
+                <small>{Array.isArray(dayNames) ? dayNames[day.index] : ''}</small>
+              </div>
             ))}
           </div>
-        )}
+        </section>
+        <section className="st-card">
+          <div className="st-sech">
+            <h2>Fənlərin</h2>
+            <Link className="st-sm" to="/student/public">İmtahanlar</Link>
+          </div>
+          {subjects.length ? subjects.map((row) => {
+            const pct = row.total ? Math.min(100, Math.round((row.entered / row.total) * 100)) : 0;
+            return (
+              <Link key={row.subject} className="st-subj" to={`/student/public?subject=${encodeURIComponent(row.subject)}`}>
+                <span className="li">{String(row.subject || '?').trim().charAt(0).toUpperCase()}</span>
+                <span className="in">
+                  <h3>{row.subject}</h3>
+                  <p>{row.entered} / {row.total} imtahan</p>
+                  <span className="bar"><i style={{ width: `${pct}%` }} /></span>
+                </span>
+                <span className="pc">{pct}%</span>
+              </Link>
+            );
+          }) : <p className="st-sub">Fənn hələ yoxdur.</p>}
+        </section>
       </div>
-        </aside>
+
+      <div className={`st-row3${rankOpen ? ' open' : ''}`}>
+        <section className="st-card st-dc hl">
+          <p className="st-eb">Günün sınağı</p>
+          <h2>{dayQuiz?.topic || 'Bu gün sınaq yoxdur'}</h2>
+          <p className="st-sub">
+            {dayQuiz?.topic
+              ? (dayQuizDoneLabel(dayQuiz, primaryDone)
+                || (dayQuiz.exam
+                  ? [dayQuiz.bandLabel, String(dayQuiz.exam.title || '').replace(/VIS:(public|private)\s*/gi, '').trim()].filter(Boolean).join(' · ')
+                  : `${dayQuiz.bandLabel || 'Orta'} · ${primaryPaper?.questions?.length || 10} sual · son keçilən mövzu`))
+              : 'Sillabusdan növbəti mövzu açılmayıb.'}
+          </p>
+          <span className="sp" />
+          <button type="button" className="st-btn w" disabled={!dayQuiz?.topic} onClick={() => openDayQuiz(dayQuiz)}>
+            {dayQuizDoneLabel(dayQuiz, primaryDone) ? 'Nəticəyə bax' : 'Sınağı aç'}
+          </button>
+        </section>
+        <section className="st-card st-dc">
+          <p className="st-eb">Əvvəlki mövzu · təkrar</p>
+          <h2>{reviewQuiz?.topic || 'Təkrar yoxdur'}</h2>
+          <p className="st-sub">
+            {reviewQuiz?.topic
+              ? (dayQuizDoneLabel(reviewQuiz, reviewDone)
+                || (reviewQuiz.exam
+                  ? [reviewQuiz.bandLabel, String(reviewQuiz.exam.title || '').replace(/VIS:(public|private)\s*/gi, '').trim()].filter(Boolean).join(' · ')
+                  : `${reviewQuiz.bandLabel || 'Orta'} · ${reviewPaper?.questions?.length || 10} sual · keçilmiş mövzuların təkrarı`))
+              : 'Keçilmiş mövzu hələ yoxdur.'}
+          </p>
+          <span className="sp" />
+          <button type="button" className="st-btn dk w" disabled={!reviewQuiz?.topic} onClick={() => openDayQuiz(reviewQuiz)}>
+            {dayQuizDoneLabel(reviewQuiz, reviewDone) ? 'Nəticəyə bax' : 'Təkrar sınağı aç'}
+          </button>
+        </section>
+        <section className="st-card st-dc st-q" onClick={(e) => { if (e.target.closest('a,button')) return; setRankOpen((on) => !on); }}>
+          <div className="st-chead">
+            <div>
+              <p className="st-eb">Günün sualı</p>
+              <h2>Günün sınağı</h2>
+              <p className="st-sub">{daily.q.subject}</p>
+            </div>
+            <span className="st-fire"><Flame size={18} />{daily.streak}</span>
+          </div>
+          <p className="st-q"><LatexText text={daily.q.text} /></p>
+          <button type="button" className="st-rtg" aria-expanded={rankOpen} onClick={() => setRankOpen((on) => !on)}>
+            <span>Günün reytinqi</span><ChevronDown size={18} />
+          </button>
+          {rankOpen ? (
+            <div className="st-rank">
+              <div className="st-lbh">
+                <p className="st-sub">Top 5 · hər yeni sualda sıfırlanır</p>
+                <Link to="/student/daily">Aç</Link>
+              </div>
+              <ul>
+                {(daily.top || []).map((row) => (
+                  <li key={row.id || row.rank}>
+                    <span className="r">{row.rank}</span>
+                    <span className={`nm${row.you ? ' me' : ''}`}>{row.you ? 'Sən' : row.name}</span>
+                    {row.correct ? <Check className="ok" size={18} /> : <X className="no" size={18} />}
+                    <span className="tm">{formatHms(row.durationSeconds).slice(-5)}</span>
+                  </li>
+                ))}
+              </ul>
+              {!daily.top?.length ? <p className="st-sub">Hələ cavab yoxdur.</p> : null}
+            </div>
+          ) : null}
+          <span className="sp" />
+          <button type="button" className="st-btn w" disabled={questionDone} onClick={() => navigate('/student/daily')}>
+            {questionDone ? 'Cavab verildi' : 'Cavab ver'}
+          </button>
+        </section>
       </div>
     </AppShell>
   );
 }
+

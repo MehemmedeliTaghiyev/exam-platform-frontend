@@ -19,7 +19,9 @@ export default function MonthlyExamAd({ compact = false }) {
   const location = useLocation();
   const [left, setLeft] = useState(() => untilMonthEnd());
   const path = String(location.pathname || '');
-  const hidden = path.startsWith('/student/republic')
+  const hidden = path === '/student'
+    || path.startsWith('/student/notifications')
+    || path.startsWith('/student/republic')
     || path.startsWith('/student/account')
     || path.startsWith('/teacher')
     || path.startsWith('/admin');

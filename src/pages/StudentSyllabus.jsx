@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ChevronRight, Lock } from 'lucide-react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ChevronDown, ChevronRight, Lock, Trophy } from 'lucide-react';
 import AppShell from '../components/AppShell';
 import ExamCard from '../components/ExamCard';
 import { Card, EmptyState, Skeleton } from '../components/ui';
@@ -28,22 +28,32 @@ import {
   tbilisiYmd,
   topicHasEnded,
 } from '../lib/mathCalendar';
-import { MATH_GRADES, persistStudentGrade, resolveStudentGrade } from '../lib/gradeSyllabus';
+import { MATH_GRADES, persistStudentGrade, resolveStudentGrade, topicAllowedForGrade } from '../lib/gradeSyllabus';
+import { republicMonthTitle } from '../lib/republicExam';
 import { DAILY_TOPIC_SENDS, topicTitleForDay } from '../lib/dailyTopicQuiz';
-import { annotateTopicPapers, topicAveragePercent } from '../lib/topicQuizDifficulty';
+import { annotateTopicPapers, quizCountForTopic, topicAveragePercent } from '../lib/topicQuizDifficulty';
 import {
   archiveWeeklyWindows,
   examIdOf,
   isStudentWeeklyExam,
-  LIVE_WEEKLY_EXAM_ID,
+  LIVE_WEEKLY_EASY_EXAM_ID,
+  LIVE_WEEKLY_MEDIUM_EXAM_ID,
   republicMixedExams,
   WEEKLY_SMOKE_EXAM_ID,
-  weeklyPaperForInterval,
+  weeklyPairForInterval,
 } from '../lib/weeklyMath';
 import { canEnterExam } from '../lib/teacherAccess';
-import { gradeLabel } from '../lib/storageCatalog';
 import { enteredExamIds } from '../lib/publicExams';
 import { examRetakeReady, isExamEnded, isExamScheduled, resolveExamStatus, studentResultsReady } from '../lib/utils';
+function SyllabusWindow({ phase, className, summary, children }) {
+  const [open, setOpen] = useState(phase !== 'past');
+  return (
+    <details className={className} open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      {summary}
+      {children}
+    </details>
+  );
+}
 
 function PaperGrid({ papers, attemptByExam, entered, user, openExam, navigate, annotate = false, series }) {
   const list = papers.filter(Boolean);
@@ -106,7 +116,9 @@ export default function StudentSyllabus() {
   const ownTeacherId = user?.teacherId ?? user?.TeacherId;
   const defaultSubject = OPEN_SYLLABUS_SUBJECT;
   const [subject, setSubject] = useState(defaultSubject);
-  const [grade, setGrade] = useState(() => resolveStudentGrade(user));
+  const [grade, setGrade] = useState(() => {
+    try { return resolveStudentGrade(user); } catch { return '11'; }
+  });
   const placement = useMemo(() => studentTopicPlace(user), [user]);
   const dayQuizTopic = useMemo(() => topicTitleForDay(tbilisiYmd()), []);
   const windowStart = searchParams.get('pencere') || placement.place?.start;
@@ -122,15 +134,16 @@ export default function StudentSyllabus() {
           ...subs.map((row) => row.teacherId),
         ].filter((id) => id != null && id !== ''))];
         const dailyIds = [...new Set(DAILY_TOPIC_SENDS.map((row) => row.examId).filter(Boolean))];
-        const [mine, pubs, hist, listed, weekly, ...dailyExams] = await Promise.all([
+        const [mine, pubs, hist, listed, easy, medium, ...dailyExams] = await Promise.all([
           fetchExams().catch(() => []),
           fetchAllPublicExams().catch(() => []),
           fetchStudentHistory(user?.id).catch(() => []),
           Promise.all(teacherIds.map((id) => fetchListedExamsForTeacher(id).catch(() => []))),
-          fetchExam(LIVE_WEEKLY_EXAM_ID).catch(() => null),
+          fetchExam(LIVE_WEEKLY_EASY_EXAM_ID).catch(() => null),
+          fetchExam(LIVE_WEEKLY_MEDIUM_EXAM_ID).catch(() => null),
           ...dailyIds.map((id) => fetchExam(id).catch(() => null)),
         ]);
-        const merged = [...mine, ...pubs, ...listed.flat(), weekly, ...dailyExams].filter((exam, index, all) => (
+        const merged = [...mine, ...pubs, ...listed.flat(), easy, medium, ...dailyExams].filter((exam, index, all) => (
           exam?.id != null && all.findIndex((row) => String(row.id) === String(exam.id)) === index
         ));
         if (!cancelled) {
@@ -160,28 +173,23 @@ export default function StudentSyllabus() {
   }, [history]);
   const entered = useMemo(() => enteredExamIds(history), [history]);
 
-  const pair = useMemo(() => weeklyPaperForInterval(viewed, exams), [viewed, exams]);
+  const pair = useMemo(() => weeklyPairForInterval(viewed, exams), [viewed, exams]);
   const currentPair = useMemo(
-    () => weeklyPaperForInterval(placement.current, exams),
+    () => weeklyPairForInterval(placement.current, exams),
     [placement.current, exams],
   );
   const mixed = useMemo(() => republicMixedExams(exams), [exams]);
   const archives = useMemo(() => archiveWeeklyWindows(placement.today), [placement.today]);
-  const mathTopics = useMemo(() => allCalendarTopics(grade), [grade]);
-  const calendarHit = findCalendarTopic(topicId, grade);
-
-  const pickGrade = (next) => {
-    const key = persistStudentGrade(user, next);
-    setGrade(key);
-  };
+  const mathTopics = useMemo(() => allCalendarTopics(), []);
+  const calendarHit = findCalendarTopic(topicId);
 
   const papersForTopic = (topic) => {
     // Only papers tagged for this topic — not the whole weekly pair.
     const matched = (exams || []).filter((exam) => {
       if (!studentCanSeeExam(user, exam)) return false;
       if (examIdOf(exam) === WEEKLY_SMOKE_EXAM_ID) return false;
-      if (examIdOf(exam) === LIVE_WEEKLY_EXAM_ID) {
-        return false; // həftəlik kağız yalnız «Həftəlik sınaq» blokunda
+      if (examIdOf(exam) === LIVE_WEEKLY_EASY_EXAM_ID || examIdOf(exam) === LIVE_WEEKLY_MEDIUM_EXAM_ID) {
+        return false; // asan/orta kağız yalnız «Həftəlik sınaq» blokunda
       }
       return examSyllabusTopics(exam).some((row) => row.title === topic.title);
     });
@@ -207,6 +215,10 @@ export default function StudentSyllabus() {
     navigate(`/student/exams/${exam.id}`);
   };
 
+  const pickGrade = (next) => {
+    try { setGrade(persistStudentGrade(user, next)); } catch { setGrade(String(next)); }
+  };
+
   const openWindow = (start) => {
     const next = new URLSearchParams(searchParams);
     if (!start || start === placement.place?.start) next.delete('pencere');
@@ -216,19 +228,19 @@ export default function StudentSyllabus() {
   };
 
   if (topicId && calendarHit.topic) {
-    const windowPaper = weeklyPaperForInterval(calendarHit.interval, exams);
+    const windowPair = weeklyPairForInterval(calendarHit.interval, exams);
     const topicPapers = papersForTopic(calendarHit.topic);
     return (
-      <AppShell title={calendarHit.topic.title}>
+      <AppShell tone="paper" title={calendarHit.topic.title}>
         <button type="button" className="syllabus-back" onClick={() => navigate('/student/syllabus')}>
           ← Sillabus
         </button>
         <p className="mt-2 text-sm text-[var(--muted)]">
           {formatIntervalRange(calendarHit.interval)}
           {calendarHit.interval?.send?.weekly
-            ? ' · bu bölməyə aid mövzu sınaqları; həftəlik kağız yuxarıdakı «Həftəlik sınaq»dadır.'
+            ? ' · bu bölməyə aid mövzu sınaqları.'
             : ' · blok / situasiya pəncərəsi.'}
-          {windowPaper.archived ? ' Bu pəncərə arxivdir.' : ''}
+          {windowPair.archived ? ' Bu pəncərə arxivdir.' : ''}
         </p>
         {loading ? <Skeleton className="mt-6 h-40" /> : (
           <PaperGrid
@@ -238,6 +250,8 @@ export default function StudentSyllabus() {
             user={user}
             openExam={openExam}
             navigate={navigate}
+            annotate
+            series={quizCountForTopic(calendarHit.topic.title, calendarHit.interval)}
           />
         )}
       </AppShell>
@@ -248,7 +262,7 @@ export default function StudentSyllabus() {
     const topic = findSyllabusTopic(topicId);
     if (topic && !isSyllabusSubjectOpen(topic.subject)) {
       return (
-        <AppShell title={topic.title}>
+        <AppShell tone="paper" title={topic.title}>
           <button type="button" className="syllabus-back" onClick={() => navigate('/student/syllabus')}>
             ← Sillabus
           </button>
@@ -264,7 +278,7 @@ export default function StudentSyllabus() {
     if (topic) {
       const list = syllabusExamsForTopic(exams, topic, user).filter((exam) => !isStudentWeeklyExam(exam));
       return (
-        <AppShell title={topic.title}>
+        <AppShell tone="paper" title={topic.title}>
           <button type="button" className="syllabus-back" onClick={() => navigate('/student/syllabus')}>
             ← Sillabus
           </button>
@@ -277,7 +291,7 @@ export default function StudentSyllabus() {
               <EmptyState title="Bu mövzuda sınaq yoxdur" text="Müəllim bu başlıqda imtahan paylaşanda burada görünəcək." />
             </div>
           ) : (
-            <PaperGrid papers={list} attemptByExam={attemptByExam} entered={entered} user={user} openExam={openExam} navigate={navigate} />
+            <PaperGrid papers={list} attemptByExam={attemptByExam} entered={entered} user={user} openExam={openExam} navigate={navigate} annotate />
           )}
         </AppShell>
       );
@@ -288,30 +302,38 @@ export default function StudentSyllabus() {
     ? syllabusTopicsForList(subject, exams, user)
     : [];
 
+  const today = placement.today;
+  const monthEnd = new Date();
+  monthEnd.setMonth(monthEnd.getMonth() + 1, 1);
+  monthEnd.setHours(0, 0, 0, 0);
+  const leftMs = Math.max(0, monthEnd.getTime() - Date.now());
+  const leftDays = Math.floor(leftMs / 86400000);
+  const leftHours = Math.floor((leftMs % 86400000) / 3600000);
+  let topicNo = 0;
+
   return (
-    <AppShell title="Sillabus">
-      <p className="mb-5 text-sm text-[var(--muted)]">
-        Bütün mövzular buradadır. Hər gün paneldə son keçilən mövzunun sınağı + bir əvvəlki mövzunun təkrarı açılır. Həftəlik bir kağız ayrıca «Həftəlik sınaq»dadır; qarışıq sınaq Respublikadadır. 10-cu sinif bankda ayrıca test yoxdur — 9 və 11-ci sinifdən eyni mövzular göstərilir.
+    <AppShell tone="paper" title="Sillabus">
+      <Link className="sy-rb" to="/student/republic">
+        <span className="ic"><Trophy size={22} /></span>
+        <span>
+          <b>{republicMonthTitle()}</b>
+          <small>Bağlanır: {leftDays}g {leftHours}s</small>
+        </span>
+        <span className="go">Aç</span>
+      </Link>
+
+      <p className="sy-intro">
+        Bütün mövzular buradadır. Hər gün paneldə son keçilən mövzunun sınağı + bir əvvəlki mövzunun təkrarı açılır. Qarışıq sınaq Respublikadadır. 10-cu sinif bankda ayrıca test yoxdur — 9 və 11-ci sinifdən eyni mövzular göstərilir.
       </p>
-      <div className="mb-5 flex flex-wrap gap-2">
+
+      <div className="sy-sj">
         {syllabusSubjects().map((name) => {
           const open = isSyllabusSubjectOpen(name);
+          if (!open) {
+            return <span key={name}><Lock size={16} />{name}</span>;
+          }
           return (
-            <button
-              key={name}
-              type="button"
-              disabled={!open}
-              title={open ? name : 'Tezliklə açılacaq'}
-              onClick={() => open && setSubject(name)}
-              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold ${
-                subject === name
-                  ? 'bg-[var(--accent)] text-[#3a2200]'
-                  : open
-                    ? 'bg-[var(--card)] text-[var(--text)] ring-1 ring-[var(--line)]'
-                    : 'cursor-not-allowed bg-[var(--card)] text-[var(--muted)] ring-1 ring-[var(--line)] opacity-70'
-              }`}
-            >
-              {!open ? <Lock size={13} strokeWidth={2.5} /> : null}
+            <button key={name} type="button" className={subject === name ? 'on' : ''} onClick={() => setSubject(name)}>
               {name}
             </button>
           );
@@ -319,230 +341,97 @@ export default function StudentSyllabus() {
       </div>
 
       {subject === OPEN_SYLLABUS_SUBJECT ? (
-        loading ? <Skeleton className="h-40" /> : (
-          <div className="space-y-8">
-            <section>
-              <p className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--muted)]">Həftəlik sınaq</p>
-              <h2 className="mt-1 text-lg font-black">{viewed?.title || 'Cari pəncərə'}</h2>
-              <p className="mt-1 text-sm font-semibold text-[var(--muted)]">
-                {formatIntervalRange(viewed)}
-                {placement.onTime ? ' · vaxtında: cari pəncərə' : ' · mövzu yeri: son bitən interval (arxiv kağız)'}
-                {pair.archived ? ' · arxiv' : ''}
-              </p>
-              {!viewed?.send?.weekly ? (
-                <p className="mt-3 text-sm font-semibold text-[var(--muted)]">
-                  Bu pəncərədə həftəlik sınaq göndərilmir. Əvvəlki həftənin kağızı arxivdə qalır.
-                </p>
-              ) : null}
-              <PaperGrid
-                papers={[pair.exam]}
-                attemptByExam={attemptByExam}
-                entered={entered}
-                user={user}
-                openExam={openExam}
-                navigate={navigate}
-              />
-              {placement.current?.send?.weekly
-                && placement.place?.start !== placement.current.start
-                && currentPair.exam ? (
-                  <div className="mt-6">
-                    <h3 className="text-sm font-extrabold">Bu həftə (hamı üçün eyni)</h3>
-                    <PaperGrid
-                      papers={[currentPair.exam]}
-                      attemptByExam={attemptByExam}
-                      entered={entered}
-                      user={user}
-                      openExam={openExam}
-                      navigate={navigate}
-                    />
-                  </div>
-                ) : null}
-            </section>
-
-            <section>
-              <h2 className="text-lg font-black">Mövzular</h2>
-              <p className="mt-1 text-sm text-[var(--muted)]">
-                {grade === '10'
-                  ? '10-cu sinif mövzuları rəsmi DİM proqramındandır. Fevral 11-ci sinif təqvimindən yeni mövzu uydurulmur — pəncərədə üst-üstə düşənlər göstərilir.'
-                  : 'Tariximizə görə mövzu neçə gün davam edirsə, o qədər sınaq olur. Çətinlik sualdadır, kağızda yox.'}
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {MATH_GRADES.map((row) => (
-                  <button
-                    key={row}
-                    type="button"
-                    onClick={() => pickGrade(row)}
-                    className={`rounded-full px-3 py-1.5 text-sm font-extrabold ${
-                      grade === row
-                        ? 'bg-[linear-gradient(135deg,#5b4cf5,#7c5cff)] text-white'
-                        : 'border border-[var(--line)] text-[var(--muted)]'
-                    }`}
-                  >
-                    {gradeLabel(row)} sinif
-                  </button>
-                ))}
-              </div>
-              <div className="mt-3 space-y-8">
-                {MATH_CALENDAR.intervals.map((interval) => {
-                  const rows = mathTopics.filter((row) => row.intervalStart === interval.start);
-                  if (!rows.length) return null;
-                  const current = placement.current?.start === interval.start;
-                  return (
-                    <div key={interval.start}>
-                      <p className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--muted)]">
-                        {formatIntervalRange(interval)}
-                        {current ? ' · indi' : ''}
-                      </p>
-                      <div className="mt-3 grid gap-3">
-                        {rows.map((row) => {
-                          const papers = papersForTopic(row);
-                          const started = papers.filter((exam) => entered.has(String(exam.id))).length;
-                          const pending = Math.max(0, papers.length - started);
-                          const onTopic = current
-                            && dayQuizTopic
-                            && row.title === dayQuizTopic;
-                          const ended = topicHasEnded(interval, row.title, placement.today);
-                          const avg = ended ? topicAveragePercent(history, papers) : null;
-                          return (
-                            <Card
-                              key={row.id}
-                              className={`cursor-pointer ${onTopic ? 'ring-2 ring-[var(--accent)]' : ''}`}
-                              onClick={() => navigate(`/student/syllabus/${encodeURIComponent(row.id)}`)}
-                            >
-                              <div className="flex items-center gap-3">
-                                <span className="grid h-10 w-10 place-items-center rounded-2xl bg-[#e7f6ea] text-sm font-black text-[#1f7a3a]">
-                                  {row.order}
-                                </span>
-                                <div className="min-w-0 flex-1">
-                                  <p className="font-extrabold text-[var(--text)]">
-                                    {row.title}
-                                    {onTopic ? ' · bu gün' : ''}
-                                  </p>
-                                  <p className="mt-1 text-xs font-semibold text-[var(--muted)]">
-                                    {papers.length
-                                      ? `${started}/${papers.length} sınağa daxil olub`
-                                      : 'Hələ sınaq yoxdur'}
-                                    {ended && avg != null ? ` · orta ${avg}%` : ended ? ' · mövzu bitib' : ''}
-                                  </p>
-                                </div>
-                                {ended && avg != null ? (
-                                  <span className="shrink-0 rounded-full bg-[#e7f6ea] px-2.5 py-1 text-sm font-black text-[#1f7a3a]">
-                                    {avg}%
-                                  </span>
-                                ) : pending > 0 ? (
-                                  <span className="shrink-0 rounded-full bg-[#f0b429]/15 px-2.5 py-1 text-sm font-black text-[#f0b429]">
-                                    +{pending}
-                                  </span>
-                                ) : (
-                                  <ChevronRight size={18} className="text-[var(--muted)]" />
-                                )}
-                              </div>
-                            </Card>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            {archives.length ? (
-              <section>
-                <h2 className="text-lg font-black">Arxiv həftələr</h2>
-                <p className="mt-1 text-sm text-[var(--muted)]">Gec qoşulanlar köhnə həftənin hazır kağızını açır. Yeni sual yığılmır.</p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {archives.map((row) => (
-                    <button
-                      key={row.start}
-                      type="button"
-                      onClick={() => openWindow(row.start)}
-                      className={`rounded-full px-3 py-1.5 text-sm font-extrabold ${
-                        viewed?.start === row.start
-                          ? 'bg-[linear-gradient(135deg,#5b4cf5,#7c5cff)] text-white'
-                          : 'border border-[var(--line)] text-[var(--muted)]'
-                      }`}
-                    >
-                      {formatIntervalRange(row)}
-                    </button>
-                  ))}
-                </div>
-              </section>
-            ) : null}
-
-            <section>
-              <h2 className="text-lg font-black">Respublika · qarışıq</h2>
-              <p className="mt-1 text-sm text-[var(--muted)]">
-                İndiyə qədər keçilən mövzuların qarışığı yalnız Respublika sınağındadır. Həftəlik kağız ümumi olmur.
-              </p>
-              <Card className="mt-3 cursor-pointer" onClick={() => navigate('/student/republic')}>
-                <div className="flex items-center gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-extrabold">Respublika sınağı</p>
-                    <p className="mt-1 text-xs font-semibold text-[var(--muted)]">Ay sonu qarışıq sınaq</p>
-                  </div>
-                  <ChevronRight size={18} className="text-[var(--muted)]" />
-                </div>
-              </Card>
-              {mixed.length ? (
-                <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                  {mixed.map((exam) => {
-                    const attempt = attemptByExam.get(String(exam.id));
-                    return (
-                      <ExamCard
-                        key={exam.id}
-                        exam={exam}
-                        progress={attempt ? 'done' : undefined}
-                        entered={entered.has(String(exam.id))}
-                        resultText={resultLabel(attempt, exam, user)}
-                        teacherName={exam.teacherName}
-                        actionLabel={attempt ? 'Nəticəyə bax' : 'Respublika'}
-                        onOpen={() => navigate('/student/republic')}
-                      />
-                    );
-                  })}
-                </div>
-              ) : null}
-            </section>
+        <>
+          <div className="sy-sec">
+            <div>
+              <h2>Mövzular</h2>
+              <p>Tarixə görə mövzu neçə gün davam edirsə, o qədər sınaq olur. Çətinlik sualdadır, kağızda yox.</p>
+            </div>
+            <div className="sy-tabs" role="tablist">
+              {MATH_GRADES.map((row) => (
+                <button
+                  key={row}
+                  type="button"
+                  role="tab"
+                  aria-selected={grade === row}
+                  onClick={() => pickGrade(row)}
+                >
+                  {row === '11' ? '11-ci sinif' : `${row}-cu sinif`}
+                </button>
+              ))}
+            </div>
           </div>
-        )
+          {grade === '10' ? (
+            <p className="sy-note">10-cu sinif üçün ayrıca test yoxdur — 9 və 11-ci sinifdən eyni mövzular göstərilir.</p>
+          ) : null}
+          {loading ? <Skeleton className="h-40" /> : (
+            <div>
+              {MATH_CALENDAR.intervals.map((interval) => {
+                const rows = mathTopics.filter((row) => (
+                  row.intervalStart === interval.start && topicAllowedForGrade(row.title, grade)
+                ));
+                if (!rows.length) return null;
+                const phase = today > interval.end ? 'past' : today >= interval.start ? 'now' : 'next';
+                const label = phase === 'past' ? 'Bitib' : phase === 'now' ? 'Hazırda' : 'Gələcək';
+                const status = phase === 'past' ? 'mövzu bitib' : phase === 'now' ? 'mövzu davam edir' : 'mövzu başlamayıb';
+                return (
+                  <SyllabusWindow
+                    key={interval.start}
+                    phase={phase}
+                    className={`sy-w${phase === 'now' ? ' cur' : ''}`}
+                    summary={(
+                    <summary>
+                      <span className="d">{formatIntervalRange(interval)}</span>
+                      <span className={`ph${phase === 'now' ? ' now' : ''}${phase === 'next' ? ' next' : ''}`}>{label}</span>
+                      <span className="cnt">{rows.length} mövzu</span>
+                      <ChevronDown size={20} />
+                    </summary>
+                    )}
+                  >
+                    <div className="sy-g">
+                      {rows.map((row) => {
+                        topicNo += 1;
+                        const n = topicNo;
+                        const papers = papersForTopic(row);
+                        const started = papers.filter((exam) => entered.has(String(exam.id))).length;
+                        const onTopic = phase === 'now' && dayQuizTopic && row.title === dayQuizTopic;
+                        return (
+                          <Link key={row.id} className="sy-tp" to={`/student/syllabus/${encodeURIComponent(row.id)}`}>
+                            <span className="n">{n}</span>
+                            <span className="in">
+                              <h3>{row.title}{onTopic ? ' · bu gün' : ''}</h3>
+                              <p>
+                                {papers.length
+                                  ? `${started}/${papers.length} sınağa daxil olub · ${status}`
+                                  : `Hələ sınaq yoxdur · ${status}`}
+                              </p>
+                            </span>
+                            {papers.length ? <span className="bd2">Sınaq var</span> : <ChevronRight size={18} />}
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </SyllabusWindow>
+                );
+              })}
+            </div>
+          )}
+        </>
       ) : (
         loading ? <Skeleton className="h-40" /> : (
-          <div className="grid gap-3">
+          <div className="sy-g">
             {otherTopics.map((row) => {
               const list = syllabusExamsForTopic(exams, row, user);
-              const count = list.length;
               const started = list.filter((exam) => entered.has(String(exam.id))).length;
-              const pending = Math.max(0, count - started);
               return (
-                <Card
-                  key={row.id}
-                  className="cursor-pointer"
-                  onClick={() => navigate(`/student/syllabus/${encodeURIComponent(row.id)}`)}
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="grid h-10 w-10 place-items-center rounded-2xl bg-[#e7f6ea] text-sm font-black text-[#1f7a3a]">
-                      {row.order}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="font-extrabold text-[var(--text)]">{row.title}</p>
-                      <p className="mt-1 text-xs font-semibold text-[var(--muted)]">
-                        {pending > 0
-                          ? <span className="font-black text-[#f0b429]">+{pending}</span>
-                          : count
-                            ? `${started}/${count} sınağa daxil olub`
-                            : 'Hələ sınaq yoxdur'}
-                      </p>
-                    </div>
-                    {pending > 0 ? (
-                      <span className="shrink-0 rounded-full bg-[#f0b429]/15 px-2.5 py-1 text-sm font-black text-[#f0b429]">
-                        +{pending}
-                      </span>
-                    ) : (
-                      <ChevronRight size={18} className="text-[var(--muted)]" />
-                    )}
-                  </div>
-                </Card>
+                <Link key={row.id} className="sy-tp" to={`/student/syllabus/${encodeURIComponent(row.id)}`}>
+                  <span className="n">{row.order}</span>
+                  <span className="in">
+                    <h3>{row.title}</h3>
+                    <p>{list.length ? `${started}/${list.length} sınağa daxil olub` : 'Hələ sınaq yoxdur'}</p>
+                  </span>
+                  {list.length ? <span className="bd2">Sınaq var</span> : <ChevronRight size={18} />}
+                </Link>
               );
             })}
           </div>

@@ -287,13 +287,13 @@ export default function AppShell({ title, children, mainClassName = '', action =
               ) : null}
               {role === 'Student' ? (
                 <>
-                  {onLeaveExam || (paper && location.pathname !== '/student') ? null : paper ? (
+                  {onLeaveExam || (paper && location.pathname !== '/student' && !location.pathname.startsWith('/student/syllabus')) ? null : paper ? (
                     <Link to="/student/notifications" className="st-bell" aria-label="Bildirişlər">
                       <Bell size={22} />
                       {badgeCount > 0 ? <i /> : null}
                     </Link>
                   ) : <StudentAlerts />}
-                  {paper && location.pathname !== '/student' ? null : <button
+                  {paper && location.pathname !== '/student' && !location.pathname.startsWith('/student/syllabus') ? null : <button
                     type="button"
                     className={paper ? 'st-bal' : 'shell-jeton'}
                     onClick={() => (onLeaveExam ? onLeaveExam() : navigate('/student/wallet'))}

@@ -11,7 +11,8 @@ import { Check, ChevronDown, Download, Eye, Minus, Plus, X } from 'lucide-react'
 import { PREFERENCE_OPTIONS, defaultPreferences, driveDownloadUrl, driveViewUrl, gradeLabel, kindsForGrade, packLatexSource, teacherSubjectOf } from '../lib/storageCatalog';
 import { loadQuizCatalog } from '../lib/quizPipeline';
 import { compileLatexPdf, saveAndOpenPdf } from '../lib/latexPdf';
-import { buildExamPaperPdf, openExamPaperPrint } from '../lib/examPaperPdf';
+import { buildExamPaperPdf } from '../lib/examPaperPdf';
+import { buildExamTemplateDocx } from '../lib/examTemplateDocx';
 import { showPdfBlobOverlay } from '../lib/pdfOverlay';
 import { canShareExamPublic, isMixedExamKind, resolvedShareVisibility, withMixedMark } from '../lib/syllabus';
 import {
@@ -338,6 +339,17 @@ export default function TeacherStorage() {
     `${String(pack?.title || fallback).replace(/[^\w.\-əöüğçşıİƏÖÜĞÇŞ ]+/gi, '') || fallback}.pdf`
   );
 
+  const docxName = (pack, fallback = 'sinaq') => (
+    `${String(pack?.title || fallback).replace(/[^\w.\-əöüğçşıİƏÖÜĞÇŞ ]+/gi, '') || fallback}.docx`
+  );
+
+  const docxForQuestions = (questions, pack) => buildExamTemplateDocx(questions, {
+    subject: pack?.subject || 'Riyaziyyat',
+    grade: pack?.grade || '',
+    variant: '1',
+    sinaq: '1',
+  });
+
   const packQuestions = (pack) => {
     const embedded = pack?.questions || pack?.paper?.questions || [];
     if (Array.isArray(embedded) && embedded.length) return embedded;
@@ -367,22 +379,16 @@ export default function TeacherStorage() {
     return blob;
   };
 
-  const saveQuestionsPdf = async (questions, title, opts, filename, { preview = true } = {}) => {
-    const blob = await buildExamPaperPdf(questions || [], title, opts);
-    await saveAndOpenPdf(blob, filename);
-    if (preview) showPdfBlobOverlay(blob, filename, { title: title || filename });
-    return blob;
-  };
-
   const openPdf = async (pack) => {
     if (!unlocked) return;
     const title = pack.title || 'Sınaq';
-    const opts = paperOpts(pack);
-    const cached = packQuestions(pack);
-    if (cached.length && openExamPaperPrint(cached, title, opts)) return;
     try {
       const qs = await resolvePackQuestions(pack);
-      if (qs.length && openExamPaperPrint(qs, title, opts)) return;
+      if (qs.length) {
+        const blob = await docxForQuestions(qs, pack);
+        await saveAndOpenPdf(blob, docxName(pack, 'sınaq'));
+        return;
+      }
       const blob = await pdfForPack(pack);
       await saveAndOpenPdf(blob, packFilename(pack, 'sınaq'));
       showPdfBlobOverlay(blob, packFilename(pack, 'sınaq'), { title });
@@ -401,13 +407,13 @@ export default function TeacherStorage() {
     setDownloadId(pack.id);
     setError('');
     try {
-      const filename = packFilename(pack);
-      // Always write a real .pdf — overlay stays if the browser swallows <a download> after await.
       const qs = await resolvePackQuestions(pack);
       if (qs.length) {
-        await saveQuestionsPdf(qs, pack.title || 'Sınaq', paperOpts(pack), filename);
+        const blob = await docxForQuestions(qs, pack);
+        await saveAndOpenPdf(blob, docxName(pack));
         return;
       }
+      const filename = packFilename(pack);
       const blob = await pdfForPack(pack);
       await saveAndOpenPdf(blob, filename);
       showPdfBlobOverlay(blob, filename, { title: pack.title || filename });
@@ -448,29 +454,24 @@ export default function TeacherStorage() {
         for (let i = 0; i < papers.length; i += 1) {
           const paper = papers[i];
           const questions = paper?.paper?.questions || paper?.questions || [];
-          const opts = {
-            preferFigures: true,
-            includeAnswerKey: false,
-            meta: [paper.subject, paper.grade, paper.kind].filter(Boolean).join(' · ').slice(0, 60),
-          };
           if (i !== 0) continue;
-          const filename = packFilename(paper, 'quiz');
-          if (paper?.pdfBlob instanceof Blob) {
-            await saveAndOpenPdf(paper.pdfBlob, filename);
+          if (questions.length) {
+            const blob = await docxForQuestions(questions, paper);
+            await saveAndOpenPdf(blob, docxName(paper, 'quiz'));
             continue;
           }
-          if (questions.length) {
-            await saveQuestionsPdf(questions, paper.title || 'Quiz', opts, filename);
+          if (paper?.pdfBlob instanceof Blob) {
+            await saveAndOpenPdf(paper.pdfBlob, packFilename(paper, 'quiz'));
           }
         }
         const n = row?.paperCount || papers.length;
         const per = row?.questionsPerPaper || questionsPerPaper(prefs.kind);
         if (n > 1) {
-          setError(`${n} quiz hazırdır (hər biri ${per} sual). İlk PDF açıldı, qalanı Anbardan yükləyin.`);
+          setError(`${n} quiz hazırdır (hər biri ${per} sual). İlk sınaq açıldı, qalanı Anbardan yükləyin.`);
         }
         setToast('Sorğu göndərildi. Hazır olanda Bildirişlər bölməsində görünəcək.');
       } catch {
-        setError('Sınaq Anbara düşdü, amma PDF indilik açıla bilmədi — «PDF yüklə» ilə yenidən cəhd edin.');
+        setError('Sınaq Anbara düşdü, amma fayl indilik açıla bilmədi — «Yüklə» ilə yenidən cəhd edin.');
       }
     } catch (err) {
       if (err?.code === 'JETON_YOX') {
@@ -632,7 +633,7 @@ export default function TeacherStorage() {
 
         <section className="an-ready" id="ready" aria-labelledby="an-ready-title">
           <h2 id="an-ready-title">Hazır imtahanlar</h2>
-          <p>PDF-ə bax, yüklə və paylaşım səviyyəsini seç.</p>
+          <p>Sınağı aç, yüklə və paylaşım səviyyəsini seç.</p>
           <div className="an-exams">
             {readyCards.length ? readyCards.map((pack) => {
               const mixed = packIsMixed(pack);
@@ -661,7 +662,7 @@ export default function TeacherStorage() {
                   </p>
                   <div className="an-acts">
                     <button type="button" className="an-sm red" disabled={!unlocked || Boolean(downloadId)} onClick={() => openPdf(pack)}>
-                      <Eye size={16} /> PDF-ə bax
+                      <Eye size={16} /> Sınağı aç
                     </button>
                     <button type="button" className="an-sm" disabled={!unlocked || Boolean(downloadId)} onClick={() => downloadPack(pack)}>
                       <Download size={16} /> {downloadId === pack.id ? 'Yüklənir...' : 'Yüklə'}

@@ -1,18 +1,19 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookOpen, CalendarDays, ChevronDown, Plus } from 'lucide-react';
+import { BookOpen, CalendarDays, Check, ChevronDown, Info, Plus } from 'lucide-react';
 import { AuthContext } from '../context/AuthContext';
 import AppShell from '../components/AppShell';
 import ExamRow from '../components/ExamRow';
-import { Button, FormError, Input, Modal, Select, Skeleton, Textarea } from '../components/ui';
+import { Skeleton } from '../components/ui';
 import { createExam, createSubject, deleteExam, fetchExams, fetchOwnProfile, fetchSubjects, updateExam } from '../lib/examApi';
 import { isWeeklyQuiz } from '../lib/examKind';
 import { errorMessage, examCanEdit, isExamDraft, isExamLive, normalizeRole, resolveExamStatus } from '../lib/utils';
 import { republicAdminExams, republicMonthLabel } from '../lib/republicExam';
 import { filterPublicExams, uniqueSubjects } from '../lib/publicExams';
 import { driveFileViewUrl, EXAM_CREATE_OPEN, parseDriveFileId } from '../lib/driveLinks';
-import { resolvedShareVisibility, withMixedMark } from '../lib/syllabus';
+import { OPEN_SYLLABUS_SUBJECT, resolvedShareVisibility, withMixedMark } from '../lib/syllabus';
 import { durationHint, durationMinutesForQuestionCount } from '../lib/examDuration';
+import { formatIntervalRange, MATH_CALENDAR } from '../lib/mathCalendar';
 
 const MONTHS = ['Yan', 'Fev', 'Mar', 'Apr', 'May', 'İyn', 'İyl', 'Avq', 'Sen', 'Okt', 'Noy', 'Dek'];
 
@@ -50,6 +51,19 @@ function draftStorageKey(userId) {
   return `exampulse_exam_form_${userId || 'anon'}`;
 }
 
+function topicKey(start, title) {
+  return `${start}::${title}`;
+}
+
+function topicTitleOf(key) {
+  return String(key || '').split('::').slice(1).join('::');
+}
+
+function okDriveUrl(value) {
+  const url = String(value || '').trim();
+  return !url || /^https?:\/\/\S+\.\S+/.test(url);
+}
+
 export default function TeacherDashboard() {
   const { user } = useContext(AuthContext);
   const navigate = useNavigate();
@@ -77,7 +91,7 @@ export default function TeacherDashboard() {
   const [driveFileLink, setDriveFileLink] = useState('');
   const [folderUrl, setFolderUrl] = useState('');
   const [visibility, setVisibility] = useState('private');
-  const [mixedTopics, setMixedTopics] = useState(false);
+  const [selectedTopics, setSelectedTopics] = useState([]);
   const [rankingEnabled, setRankingEnabled] = useState(true);
   const [examFilter, setExamFilter] = useState('all');
   const [dateMode, setDateMode] = useState('all');
@@ -97,7 +111,7 @@ export default function TeacherDashboard() {
     startLocal,
     driveFileLink,
     visibility,
-    mixedTopics,
+    selectedTopics,
     rankingEnabled,
   };
 
@@ -157,7 +171,7 @@ export default function TeacherDashboard() {
       if (saved.startLocal) setStartLocal(saved.startLocal);
       if (saved.driveFileLink) setDriveFileLink(saved.driveFileLink);
       if (saved.visibility === 'public' || saved.visibility === 'private') setVisibility(saved.visibility);
-      if (typeof saved.mixedTopics === 'boolean') setMixedTopics(saved.mixedTopics);
+      if (Array.isArray(saved.selectedTopics)) setSelectedTopics(saved.selectedTopics);
     } catch {
       /* ignore */
     }
@@ -169,7 +183,7 @@ export default function TeacherDashboard() {
       localStorage.setItem(draftStorageKey(user?.id), JSON.stringify(formRef.current));
     }, 250);
     return () => clearTimeout(timer);
-  }, [showModal, title, description, questionCount, durationMinutes, subjectMode, subjectId, newSubject, startLocal, driveFileLink, visibility, mixedTopics, user?.id]);
+  }, [showModal, title, description, questionCount, durationMinutes, subjectMode, subjectId, newSubject, startLocal, driveFileLink, visibility, selectedTopics, user?.id]);
 
   const resetForm = () => {
     setTitle('');
@@ -178,7 +192,7 @@ export default function TeacherDashboard() {
     setStartLocal(toDatetimeLocalValue(new Date()));
     setDriveFileLink('');
     setVisibility('private');
-    setMixedTopics(false);
+    setSelectedTopics([]);
     setRankingEnabled(true);
     setSubjectMode(subjects.length ? 'existing' : 'new');
     localStorage.removeItem(draftStorageKey(user?.id));
@@ -187,13 +201,13 @@ export default function TeacherDashboard() {
   const persistDraftRemote = async () => {
     const form = formRef.current;
     if (skipDraftRef.current) return;
-    if (!String(form.title || '').trim()) return;
+    const topicNames = [...new Set((form.selectedTopics || []).map(topicTitleOf).filter(Boolean))];
+    if (!topicNames.length) return;
 
-    let subject = subjects.find((s) => String(s.id) === String(form.subjectId));
+    let subject = subjects.find((s) => String(s.name || '').toLocaleLowerCase('az') === 'riyaziyyat');
     try {
-      if (form.subjectMode === 'new') {
-        if (!String(form.newSubject || '').trim()) return;
-        subject = await createSubject(form.newSubject);
+      if (!subject) {
+        subject = await createSubject(OPEN_SYLLABUS_SUBJECT);
         setSubjects((prev) => [...prev.filter((s) => s.id !== subject.id), subject]);
       }
       if (!subject) return;
@@ -213,13 +227,14 @@ export default function TeacherDashboard() {
         }
       })();
 
-      const mixed = Boolean(form.mixedTopics);
+      const mixed = topicNames.length > 1;
+      const draftTitle = mixed ? `Qarışıq · ${topicNames.join(', ')}` : topicNames[0];
       const vis = resolvedShareVisibility(
-        { title: form.title, description: withMixedMark(form.description, mixed), kind: 'teacher', subjectName: subject?.name },
+        { title: draftTitle, description: withMixedMark(form.description, mixed), kind: 'teacher', subjectName: subject?.name },
         !mixed && form.visibility === 'public',
       );
       const payload = {
-        title: form.title,
+        title: draftTitle,
         description: withMixedMark(form.description, mixed),
         totalQuestions: qCount,
         durationMinutes: duration,
@@ -273,23 +288,24 @@ export default function TeacherDashboard() {
     setNotice('');
 
     try {
-      let subject = subjects.find((s) => String(s.id) === String(subjectId));
-      if (subjectMode === 'new') {
-        if (!newSubject.trim()) {
-          setError('Yeni fənn adını yazın.');
-          setSubmitting(false);
-          skipDraftRef.current = false;
-          return;
-        }
-        subject = await createSubject(newSubject);
-        setSubjects((prev) => [...prev.filter((s) => s.id !== subject.id), subject]);
-      }
-
-      if (subjectMode === 'existing' && !subject) {
-        setError('Fənn seçin və ya yeni fənn yaradın.');
+      const topicNames = [...new Set(selectedTopics.map(topicTitleOf).filter(Boolean))];
+      if (!topicNames.length) {
+        setError('Ən azı bir mövzu seçin.');
         setSubmitting(false);
         skipDraftRef.current = false;
         return;
+      }
+      if (!okDriveUrl(driveFileLink)) {
+        setError('Drive linki https:// ilə başlamalıdır.');
+        setSubmitting(false);
+        skipDraftRef.current = false;
+        return;
+      }
+
+      let subject = subjects.find((s) => String(s.name || '').toLocaleLowerCase('az') === 'riyaziyyat');
+      if (!subject) {
+        subject = await createSubject(OPEN_SYLLABUS_SUBJECT);
+        setSubjects((prev) => [...prev.filter((s) => s.id !== subject.id), subject]);
       }
 
       const start = new Date(startLocal);
@@ -311,12 +327,14 @@ export default function TeacherDashboard() {
         }
       })();
 
+      const mixedTopics = topicNames.length > 1;
+      const examTitle = mixedTopics ? `Qarışıq · ${topicNames.join(', ')}` : topicNames[0];
       const vis = resolvedShareVisibility(
-        { title, description: withMixedMark(description, mixedTopics), kind: 'teacher', subjectName: subject?.name },
+        { title: examTitle, description: withMixedMark(description, mixedTopics), kind: 'teacher', subjectName: subject?.name },
         !mixedTopics && visibility === 'public',
       );
       const payload = {
-        title,
+        title: examTitle,
         description: withMixedMark(description, mixedTopics),
         totalQuestions: qCount,
         durationMinutes: duration,
@@ -427,6 +445,21 @@ export default function TeacherDashboard() {
     setFen('all');
     setMonthFilter('all');
   };
+
+  const mixedNow = selectedTopics.length > 1;
+  const startDate = new Date(startLocal);
+  const startHint = !startLocal || Number.isNaN(startDate.getTime())
+    ? ''
+    : startDate.getTime() > Date.now() + 60000
+      ? 'Planlanmış: imtahan seçilən vaxtda açılacaq.'
+      : 'İmtahan dərhal açılacaq.';
+  const qCount = Number(questionCount) || 0;
+  const dCount = Number(durationMinutes) || 0;
+  const canCreate = selectedTopics.length > 0
+    && qCount >= 1 && qCount <= 100
+    && dCount >= 1 && dCount <= 300
+    && Boolean(startLocal)
+    && okDriveUrl(driveFileLink);
 
   const openDatePicker = () => {
     window.setTimeout(() => dateRef.current?.showPicker?.() || dateRef.current?.click(), 80);
@@ -595,191 +628,181 @@ export default function TeacherDashboard() {
         )}
       </section>
 
-      <Modal open={showModal} title="Yeni imtahan yarat" onClose={closeModal}>
-        <form onSubmit={handleCreateExam} noValidate className="space-y-4">
-          <p className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-medium text-gray-900 dark:border-slate-700 dark:bg-slate-800 dark:text-gray-100">
-            Tək mövzulu sınağı hamı ilə açıq paylaşmaq olar. Bir neçə mövzu qarışıqdırsa, yalnız öz tələbələriniz görür.
-          </p>
-          <Input label="İmtahan mövzusu" value={title} onChange={(e) => setTitle(e.target.value)} required />
-          <Textarea
-            label="Əlavə qeyd (istəyə bağlı)"
-            rows={2}
-            className="bg-white text-gray-900 placeholder:text-gray-500 dark:bg-slate-900 dark:text-gray-100"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-          <label className="flex items-start gap-3 rounded-xl border border-[var(--line)] bg-[var(--card)] px-3 py-3 text-sm">
-            <input
-              type="checkbox"
-              className="mt-1"
-              checked={mixedTopics}
-              onChange={(e) => {
-                const on = e.target.checked;
-                setMixedTopics(on);
-                if (on) setVisibility('private');
-              }}
-            />
-            <span>
-              <span className="font-bold">Qarışıq / ümumi imtahan</span>
-              <span className="mt-0.5 block text-[var(--muted)]">Bir neçə mövzu birlikdədirsə işarələyin. Yalnız öz tələbələrinizə açıq qalır.</span>
-            </span>
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => setVisibility('private')}
-              className={`rounded-xl border px-3 py-2 text-sm font-semibold ${
-                visibility === 'private'
-                  ? 'border-gray-900 bg-gray-900 text-white'
-                  : 'border-gray-300 bg-white text-gray-900 dark:border-slate-600 dark:bg-slate-800 dark:text-gray-100'
-              }`}
-            >
-              Öz tələbələr
-            </button>
-            <button
-              type="button"
-              disabled={mixedTopics}
-              title={mixedTopics ? 'Qarışıq sınaq yalnız öz tələbələrlə paylaşılır' : undefined}
-              onClick={() => setVisibility('public')}
-              className={`rounded-xl border px-3 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
-                visibility === 'public' && !mixedTopics
-                  ? 'border-brand-600 bg-brand-600 text-white'
-                  : 'border-gray-300 bg-white text-gray-900 dark:border-slate-600 dark:bg-slate-800 dark:text-gray-100'
-              }`}
-            >
-              Hamı
-            </button>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => setRankingEnabled(true)}
-              className={`rounded-xl border px-3 py-2 text-sm font-semibold ${
-                rankingEnabled
-                  ? 'border-emerald-700 bg-emerald-700 text-white'
-                  : 'border-gray-300 bg-white text-gray-900 dark:border-slate-600 dark:bg-slate-800 dark:text-gray-100'
-              }`}
-            >
-              Sıralama açıq
-            </button>
-            <button
-              type="button"
-              onClick={() => setRankingEnabled(false)}
-              className={`rounded-xl border px-3 py-2 text-sm font-semibold ${
-                !rankingEnabled
-                  ? 'border-gray-900 bg-gray-900 text-white'
-                  : 'border-gray-300 bg-white text-gray-900 dark:border-slate-600 dark:bg-slate-800 dark:text-gray-100'
-              }`}
-            >
-              Sıralama bağlı
-            </button>
-          </div>
-          <div className="flex gap-2 rounded-xl bg-gray-50 p-1 dark:bg-slate-800">
-            <button
-              type="button"
-              onClick={() => setSubjectMode('existing')}
-              className={`flex-1 rounded-lg py-2 text-sm font-medium transition-all duration-200 ${
-                subjectMode === 'existing' ? 'bg-white shadow-sm dark:bg-slate-700' : 'text-gray-500'
-              }`}
-            >
-              Mövcud fənn
-            </button>
-            <button
-              type="button"
-              onClick={() => setSubjectMode('new')}
-              className={`flex-1 rounded-lg py-2 text-sm font-medium transition-all duration-200 ${
-                subjectMode === 'new' ? 'bg-white shadow-sm dark:bg-slate-700' : 'text-gray-500'
-              }`}
-            >
-              Yeni fənn
-            </button>
-          </div>
-          {subjectMode === 'existing' ? (
-            <Select label="Fənn" value={subjectId} onChange={(e) => setSubjectId(e.target.value)} required>
-              {!subjects.length && <option value="">Fənn tapılmadı</option>}
-              {subjects.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </Select>
-          ) : (
-            <Input
-              label="Yeni fənn adı"
-              value={newSubject}
-              onChange={(e) => setNewSubject(e.target.value)}
-              placeholder="məs. Kimya"
-              required
-            />
-          )}
-          <Input
-            label="Başlama tarixi və saatı"
-            type="datetime-local"
-            value={startLocal}
-            onChange={(e) => setStartLocal(e.target.value)}
-            required
-          />
-          <div className="grid grid-cols-2 gap-4">
-            <Input
-              label="Sual sayı"
-              type="number"
-              min="1"
-              value={questionCount}
-              onChange={(e) => {
-                const next = e.target.value;
-                setQuestionCount(next);
-                if (!durationManual) setDurationMinutes(durationMinutesForQuestionCount(next));
-              }}
-              required
-            />
-            <Input
-              label="Müddət (dəqiqə)"
-              type="number"
-              min="1"
-              value={durationMinutes}
-              onChange={(e) => {
-                setDurationManual(true);
-                setDurationMinutes(e.target.value);
-              }}
-              required
-            />
-          </div>
-          <p className="text-xs font-semibold text-gray-600 dark:text-gray-300">
-            {durationHint(questionCount)}
-            {durationManual ? ' · əl ilə dəyişilib' : ' · avtomatik'}
-          </p>
-          <p className="text-sm text-gray-800 dark:text-gray-200">
-            “Yarat” düyməsinə basmadan səhifədən çıxsanız imtahan qaralama kimi saxlanılacaq. Gələcək tarix
-            seçsəniz imtahan planlanmış olacaq.
-          </p>
-          {folderUrl ? (
-            <a className="block text-sm font-medium text-brand-700 underline dark:text-brand-300" href={folderUrl} target="_blank" rel="noreferrer">
-              Drive qovluğunu açın — PDF-i ora yükləyin
-            </a>
-          ) : null}
-          <Input
-            label="Bu imtahanın Drive fayl linki"
-            value={driveFileLink}
-            onChange={(e) => setDriveFileLink(e.target.value)}
-            placeholder="https://drive.google.com/file/d/.../view"
-          />
-          <FormError message={typeof error === 'string' ? error : ''} />
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              variant="secondary"
-              onClick={(e) => {
-                e.preventDefault();
-                closeModal();
-              }}
-            >
-              Bağla
-            </Button>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? 'Yaradılır...' : 'İmtahanı yarat'}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+      {showModal ? (
+        <div className="nx-scrim" onClick={closeModal}>
+          <form
+            className="nx"
+            noValidate
+            onClick={(event) => event.stopPropagation()}
+            onSubmit={handleCreateExam}
+          >
+            <div className="nx-h"><h2>Yeni imtahan yarat</h2></div>
+            <div className="nx-b">
+              <div className="nx-info">
+                <Info size={22} />
+                <span>Tək mövzulu sınağı hamı ilə açıq paylaşmaq olar. Bir neçə mövzu seçiləndə yalnız öz tələbələriniz görür.</span>
+              </div>
+
+              <div>
+                <span className="lb">Mövzular</span>
+                <p className="nx-hint">Bütün bölmələr. Birdən çox işarələnsə paylaşım yalnız öz tələbələrə qalır.</p>
+                <div className="nx-secs">
+                  {MATH_CALENDAR.intervals.map((interval) => (
+                    <section key={interval.start}>
+                      <p className="nx-sec">{formatIntervalRange(interval)}</p>
+                      {(interval.topics || []).map((name) => {
+                        const key = topicKey(interval.start, name);
+                        const on = selectedTopics.includes(key);
+                        return (
+                          <label key={key} className={`nx-chk${on ? ' on' : ''}`}>
+                            <input
+                              type="checkbox"
+                              checked={on}
+                              onChange={() => {
+                                setSelectedTopics((prev) => (
+                                  prev.includes(key) ? prev.filter((row) => row !== key) : [...prev, key]
+                                ));
+                              }}
+                            />
+                            <span className="box"><Check size={16} strokeWidth={3} /></span>
+                            <span>{name}</span>
+                          </label>
+                        );
+                      })}
+                    </section>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="nx-note">Əlavə qeyd <small>(istəyə bağlı)</small></label>
+                <textarea
+                  id="nx-note"
+                  value={description}
+                  placeholder="Tələbələr üçün qısa qeyd"
+                  onChange={(event) => setDescription(event.target.value)}
+                />
+              </div>
+
+              <div>
+                <span className="lb">Kimlər görə bilər</span>
+                <div className="nx-seg" role="radiogroup">
+                  <label>
+                    <input type="radio" name="aud" checked={visibility !== 'public' || mixedNow} onChange={() => setVisibility('private')} />
+                    <span>Öz tələbələr</span>
+                  </label>
+                  <label>
+                    <input type="radio" name="aud" checked={visibility === 'public' && !mixedNow} disabled={mixedNow} onChange={() => setVisibility('public')} />
+                    <span>Hamı</span>
+                  </label>
+                </div>
+                {mixedNow ? <p className="nx-hint bad">Bir neçə mövzu seçilib — yalnız öz tələbələriniz görə bilər.</p> : null}
+              </div>
+
+              <div>
+                <span className="lb">Sıralama</span>
+                <div className="nx-seg" role="radiogroup">
+                  <label>
+                    <input type="radio" name="rank" checked={rankingEnabled} onChange={() => setRankingEnabled(true)} />
+                    <span>Sıralama açıq</span>
+                  </label>
+                  <label>
+                    <input type="radio" name="rank" checked={!rankingEnabled} onChange={() => setRankingEnabled(false)} />
+                    <span>Sıralama bağlı</span>
+                  </label>
+                </div>
+              </div>
+
+              <div>
+                <span className="lb">Fənn</span>
+                <p className="nx-fen">{OPEN_SYLLABUS_SUBJECT}</p>
+              </div>
+
+              <div>
+                <label htmlFor="nx-start">Başlama tarixi və saatı</label>
+                <input id="nx-start" type="datetime-local" value={startLocal} onChange={(event) => setStartLocal(event.target.value)} required />
+                {startHint ? <p className="nx-hint">{startHint}</p> : null}
+              </div>
+
+              <div className="nx-two">
+                <div>
+                  <label htmlFor="nx-q">Sual sayı</label>
+                  <input
+                    id="nx-q"
+                    type="number"
+                    min="1"
+                    max="100"
+                    inputMode="numeric"
+                    value={questionCount}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      setQuestionCount(next);
+                      if (!durationManual) setDurationMinutes(durationMinutesForQuestionCount(next));
+                    }}
+                    required
+                  />
+                </div>
+                <div>
+                  <label htmlFor="nx-m">Müddət (dəqiqə)</label>
+                  <input
+                    id="nx-m"
+                    type="number"
+                    min="1"
+                    max="300"
+                    inputMode="numeric"
+                    value={durationMinutes}
+                    onChange={(event) => {
+                      setDurationManual(true);
+                      setDurationMinutes(event.target.value);
+                    }}
+                    required
+                  />
+                </div>
+              </div>
+              <p className="nx-hint">
+                {durationHint(questionCount)}
+                {durationManual ? (
+                  <>
+                    {' · əl ilə seçilib '}
+                    <button
+                      type="button"
+                      className="nx-link"
+                      onClick={() => {
+                        setDurationManual(false);
+                        setDurationMinutes(durationMinutesForQuestionCount(questionCount));
+                      }}
+                    >
+                      Avtomatik et
+                    </button>
+                  </>
+                ) : ' · avtomatik'}
+              </p>
+              <p className="nx-note">“Yarat” düyməsinə basmadan səhifədən çıxsanız imtahan qaralama kimi saxlanılacaq. Gələcək tarix seçsəniz imtahan planlanmış olacaq.</p>
+
+              <div>
+                <label htmlFor="nx-drive">Bu imtahanın Drive fayl linki</label>
+                <input
+                  id="nx-drive"
+                  type="url"
+                  value={driveFileLink}
+                  placeholder="https://drive.google.com/file/d/.../view"
+                  onChange={(event) => setDriveFileLink(event.target.value)}
+                />
+                {driveFileLink.trim() && !okDriveUrl(driveFileLink) ? (
+                  <p className="nx-hint bad">Düzgün link yazın (https://… ilə başlamalıdır).</p>
+                ) : null}
+              </div>
+              {error ? <p className="nx-hint bad">{typeof error === 'string' ? error : ''}</p> : null}
+            </div>
+            <div className="nx-f">
+              <button type="button" className="b-no" onClick={closeModal}>Bağla</button>
+              <button type="submit" className="b-go" disabled={!canCreate || submitting}>
+                {submitting ? 'Yaradılır...' : 'İmtahanı yarat'}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
     </AppShell>
   );
 }

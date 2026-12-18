@@ -3378,3 +3378,43 @@ html[data-theme="dark"] .shell-page.shell-paper .shell-title-greet {
 .sy-tp .bd2 { flex: none; padding: 5px 12px; border-radius: 999px; background: #fbe3e7; color: #861627; font-size: 12px; font-weight: 700; }
 .sy-tp > svg { flex: none; color: #5f5f5f; }
 @media (max-width: 600px) { .sy-g { grid-template-columns: 1fr; padding: 0 14px; } .sy-rb { flex-wrap: wrap; } }
+.nx-scrim { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: rgba(17,17,17,.58); backdrop-filter: blur(3px); }
+.nx { display: flex; flex-direction: column; width: min(640px, 100%); max-height: 92vh; border: 0; border-radius: 26px; border-top: 5px solid #a51c30; background: #fff; color: #111; box-shadow: 0 40px 90px -20px rgba(0,0,0,.55); overflow: hidden; }
+.nx-h { flex: none; padding: 24px 28px 16px; }
+.nx-h h2 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.025em; }
+.nx-b { flex: 1; overflow-y: auto; padding: 18px 28px 8px; border-top: 1.5px solid #f4f4f4; display: grid; gap: 18px; align-content: start; }
+.nx-b label, .nx-b .lb { display: block; margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+.nx-b label small { font-weight: 500; color: #5f5f5f; }
+.nx-b input:not([type=radio]):not([type=checkbox]), .nx-b textarea { width: 100%; height: 54px; padding: 0 18px; border-radius: 14px; border: 1.5px solid #e4e4e4; background: #fff; color: #111; font: inherit; font-size: 17px; }
+.nx-b textarea { height: 92px; padding: 14px 18px; resize: vertical; line-height: 1.5; }
+.nx-b input:not([type=radio]):not([type=checkbox]):focus, .nx-b textarea:focus { outline: none; border-color: #111; box-shadow: 0 0 0 4px rgba(165,28,48,.14); }
+.nx-info { display: flex; gap: 12px; padding: 14px 16px; border-radius: 14px; background: #f4f4f4; color: #5f5f5f; font-size: 15px; line-height: 1.5; }
+.nx-info svg { flex: none; color: #a51c30; margin-top: 1px; }
+.nx-hint { margin: 8px 2px 0; font-size: 14px; color: #5f5f5f; line-height: 1.5; }
+.nx-hint.bad { color: #a51c30; }
+.nx-link { margin-left: 6px; padding: 0; border: 0; background: none; color: #a51c30; font-weight: 700; font-size: 14px; text-decoration: underline; cursor: pointer; }
+.nx-note { margin: 0; color: #5f5f5f; font-size: 15px; line-height: 1.55; }
+.nx-fen { margin: 0; height: 54px; display: flex; align-items: center; padding: 0 18px; border-radius: 14px; border: 1.5px solid #e4e4e4; background: #f4f4f4; font-size: 17px; font-weight: 700; }
+.nx-secs { display: grid; gap: 14px; max-height: 280px; overflow: auto; padding-right: 4px; }
+.nx-sec { margin: 0 0 8px; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #5f5f5f; }
+.nx-b label.nx-chk { position: relative; display: flex; gap: 12px; align-items: flex-start; margin: 0 0 8px; padding: 12px 14px; border: 1.5px solid #e4e4e4; border-radius: 14px; cursor: pointer; font-weight: 600; font-size: 16px; }
+.nx-chk input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.nx-chk .box { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 8px; border: 2px solid #bbb; color: transparent; }
+.nx-chk.on { border-color: #a51c30; background: #fdf3f5; }
+.nx-chk.on .box { background: #a51c30; border-color: #a51c30; color: #fff; }
+.nx-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 5px; border-radius: 999px; background: #f4f4f4; }
+.nx-seg label { position: relative; display: block; margin: 0; }
+.nx-seg input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.nx-seg span { display: grid; place-items: center; height: 46px; border-radius: 999px; font-weight: 700; font-size: 16px; color: #5f5f5f; }
+.nx-seg input:checked + span { background: #111; color: #fff; }
+.nx-seg input:disabled { cursor: not-allowed; }
+.nx-seg input:disabled + span { opacity: 0.4; }
+.nx-two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.nx-f { flex: none; display: flex; justify-content: flex-end; gap: 10px; padding: 18px 28px 24px; border-top: 1.5px solid #f4f4f4; background: #fff; }
+.nx-f button { height: 52px; padding: 0 28px; border-radius: 999px; font-weight: 700; font-size: 16px; cursor: pointer; }
+.nx-f .b-no { border: 1.5px solid #111; background: #fff; }
+.nx-f .b-no:hover { background: #111; color: #fff; }
+.nx-f .b-go { border: 0; background: #a51c30; color: #fff; }
+.nx-f .b-go:hover:not(:disabled) { background: #861627; }
+.nx-f .b-go:disabled { opacity: 0.4; cursor: not-allowed; }
+@media (max-width: 560px) { .nx-two { grid-template-columns: 1fr; } .nx-h, .nx-b, .nx-f { padding-left: 18px; padding-right: 18px; } .nx-f button { flex: 1; } }

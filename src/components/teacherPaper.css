@@ -3410,7 +3410,13 @@ html[data-theme="dark"] .shell-page.shell-paper .shell-title-greet {
 .nx-link { margin-left: 6px; padding: 0; border: 0; background: none; color: #a51c30; font-weight: 700; font-size: 14px; text-decoration: underline; cursor: pointer; }
 .nx-note { margin: 0; color: #5f5f5f; font-size: 15px; line-height: 1.55; }
 .nx-fen { margin: 0; height: 54px; display: flex; align-items: center; padding: 0 18px; border-radius: 14px; border: 1.5px solid #e4e4e4; background: #f4f4f4; font-size: 17px; font-weight: 700; }
-.nx-secs { display: grid; gap: 14px; max-height: 280px; overflow: auto; padding-right: 4px; }
+.nx-drop { position: relative; }
+.nx-drop-btn { width: 100%; height: 54px; padding: 0 18px; border-radius: 14px; border: 1.5px solid #e4e4e4; background: #fff; color: #111; display: flex; align-items: center; justify-content: space-between; gap: 12px; font: inherit; font-size: 17px; font-weight: 600; text-align: left; cursor: pointer; }
+.nx-drop-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-drop-btn svg { flex: none; transition: transform .15s ease; }
+.nx-drop.open .nx-drop-btn { border-color: #111; }
+.nx-drop.open .nx-drop-btn svg { transform: rotate(180deg); }
+.nx-secs { display: grid; gap: 14px; max-height: 280px; overflow: auto; margin-top: 8px; padding: 10px; border: 1.5px solid #e4e4e4; border-radius: 16px; background: #fff; }
 .nx-sec { margin: 0 0 8px; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #5f5f5f; }
 .nx-b label.nx-chk { position: relative; display: flex; gap: 12px; align-items: flex-start; margin: 0 0 8px; padding: 12px 14px; border: 1.5px solid #e4e4e4; border-radius: 14px; cursor: pointer; font-weight: 600; font-size: 16px; }
 .nx-chk input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }

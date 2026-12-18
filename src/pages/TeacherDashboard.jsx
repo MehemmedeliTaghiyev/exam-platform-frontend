@@ -10,7 +10,7 @@ import { isWeeklyQuiz } from '../lib/examKind';
 import { errorMessage, examCanEdit, isExamDraft, isExamLive, normalizeRole, resolveExamStatus } from '../lib/utils';
 import { republicAdminExams, republicMonthLabel } from '../lib/republicExam';
 import { filterPublicExams, uniqueSubjects } from '../lib/publicExams';
-import { driveFileViewUrl, EXAM_CREATE_OPEN, parseDriveFileId } from '../lib/driveLinks';
+import { EXAM_CREATE_OPEN } from '../lib/driveLinks';
 import { OPEN_SYLLABUS_SUBJECT, resolvedShareVisibility, withMixedMark } from '../lib/syllabus';
 import { durationHint, durationMinutesForQuestionCount } from '../lib/examDuration';
 import { formatIntervalRange, MATH_CALENDAR } from '../lib/mathCalendar';
@@ -59,11 +59,6 @@ function topicTitleOf(key) {
   return String(key || '').split('::').slice(1).join('::');
 }
 
-function okDriveUrl(value) {
-  const url = String(value || '').trim();
-  return !url || /^https?:\/\/\S+\.\S+/.test(url);
-}
-
 export default function TeacherDashboard() {
   const { user } = useContext(AuthContext);
   const navigate = useNavigate();
@@ -92,6 +87,8 @@ export default function TeacherDashboard() {
   const [folderUrl, setFolderUrl] = useState('');
   const [visibility, setVisibility] = useState('private');
   const [selectedTopics, setSelectedTopics] = useState([]);
+  const [topicsOpen, setTopicsOpen] = useState(false);
+  const topicBoxRef = useRef(null);
   const [rankingEnabled, setRankingEnabled] = useState(true);
   const [examFilter, setExamFilter] = useState('all');
   const [dateMode, setDateMode] = useState('all');
@@ -178,6 +175,15 @@ export default function TeacherDashboard() {
   }, [user?.id]);
 
   useEffect(() => {
+    if (!topicsOpen) return undefined;
+    const close = (event) => {
+      if (!topicBoxRef.current?.contains(event.target)) setTopicsOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [topicsOpen]);
+
+  useEffect(() => {
     if (!showModal) return undefined;
     const timer = setTimeout(() => {
       localStorage.setItem(draftStorageKey(user?.id), JSON.stringify(formRef.current));
@@ -193,6 +199,7 @@ export default function TeacherDashboard() {
     setDriveFileLink('');
     setVisibility('private');
     setSelectedTopics([]);
+    setTopicsOpen(false);
     setRankingEnabled(true);
     setSubjectMode(subjects.length ? 'existing' : 'new');
     localStorage.removeItem(draftStorageKey(user?.id));
@@ -247,7 +254,7 @@ export default function TeacherDashboard() {
         status: 'Draft',
         visibility: vis,
         isPublic: vis === 'public',
-        pdfFileUrl: driveFileViewUrl(parseDriveFileId(form.driveFileLink)) || undefined,
+        pdfFileUrl: undefined,
         rankingEnabled: form.rankingEnabled !== false,
         kind: 'teacher',
       };
@@ -295,13 +302,6 @@ export default function TeacherDashboard() {
         skipDraftRef.current = false;
         return;
       }
-      if (!okDriveUrl(driveFileLink)) {
-        setError('Drive linki https:// ilə başlamalıdır.');
-        setSubmitting(false);
-        skipDraftRef.current = false;
-        return;
-      }
-
       let subject = subjects.find((s) => String(s.name || '').toLocaleLowerCase('az') === 'riyaziyyat');
       if (!subject) {
         subject = await createSubject(OPEN_SYLLABUS_SUBJECT);
@@ -347,7 +347,7 @@ export default function TeacherDashboard() {
         status: 'Draft',
         visibility: vis,
         isPublic: vis === 'public',
-        pdfFileUrl: driveFileViewUrl(parseDriveFileId(driveFileLink)) || undefined,
+        pdfFileUrl: undefined,
         rankingEnabled,
         kind: 'teacher',
       };
@@ -447,6 +447,7 @@ export default function TeacherDashboard() {
   };
 
   const mixedNow = selectedTopics.length > 1;
+  const topicSummary = selectedTopics.map(topicTitleOf).filter(Boolean);
   const startDate = new Date(startLocal);
   const startHint = !startLocal || Number.isNaN(startDate.getTime())
     ? ''
@@ -458,8 +459,7 @@ export default function TeacherDashboard() {
   const canCreate = selectedTopics.length > 0
     && qCount >= 1 && qCount <= 100
     && dCount >= 1 && dCount <= 300
-    && Boolean(startLocal)
-    && okDriveUrl(driveFileLink);
+    && Boolean(startLocal);
 
   const openDatePicker = () => {
     window.setTimeout(() => dateRef.current?.showPicker?.() || dateRef.current?.click(), 80);
@@ -643,10 +643,19 @@ export default function TeacherDashboard() {
                 <span>Tək mövzulu sınağı hamı ilə açıq paylaşmaq olar. Bir neçə mövzu seçiləndə yalnız öz tələbələriniz görür.</span>
               </div>
 
-              <div>
+              <div className={`nx-drop${topicsOpen ? ' open' : ''}`} ref={topicBoxRef}>
                 <span className="lb">Mövzular</span>
+                <button
+                  type="button"
+                  className="nx-drop-btn"
+                  aria-expanded={topicsOpen}
+                  onClick={() => setTopicsOpen((open) => !open)}
+                >
+                  <span>{topicSummary.length ? topicSummary.join(', ') : 'Mövzu seçin'}</span>
+                  <ChevronDown size={18} />
+                </button>
                 <p className="nx-hint">Bütün bölmələr. Birdən çox işarələnsə paylaşım yalnız öz tələbələrə qalır.</p>
-                <div className="nx-secs">
+                {topicsOpen ? <div className="nx-secs">
                   {MATH_CALENDAR.intervals.map((interval) => (
                     <section key={interval.start}>
                       <p className="nx-sec">{formatIntervalRange(interval)}</p>
@@ -671,7 +680,7 @@ export default function TeacherDashboard() {
                       })}
                     </section>
                   ))}
-                </div>
+                </div> : null}
               </div>
 
               <div>
@@ -778,20 +787,6 @@ export default function TeacherDashboard() {
                 ) : ' · avtomatik'}
               </p>
               <p className="nx-note">“Yarat” düyməsinə basmadan səhifədən çıxsanız imtahan qaralama kimi saxlanılacaq. Gələcək tarix seçsəniz imtahan planlanmış olacaq.</p>
-
-              <div>
-                <label htmlFor="nx-drive">Bu imtahanın Drive fayl linki</label>
-                <input
-                  id="nx-drive"
-                  type="url"
-                  value={driveFileLink}
-                  placeholder="https://drive.google.com/file/d/.../view"
-                  onChange={(event) => setDriveFileLink(event.target.value)}
-                />
-                {driveFileLink.trim() && !okDriveUrl(driveFileLink) ? (
-                  <p className="nx-hint bad">Düzgün link yazın (https://… ilə başlamalıdır).</p>
-                ) : null}
-              </div>
               {error ? <p className="nx-hint bad">{typeof error === 'string' ? error : ''}</p> : null}
             </div>
             <div className="nx-f">

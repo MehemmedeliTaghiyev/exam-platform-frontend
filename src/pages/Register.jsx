@@ -92,6 +92,7 @@ function TeacherForm() {
       const signed = await register(payload);
       const createdId = signed?.id || signed?.userId || signed?.user?.id;
       if (createdId) localDb.setTeacherSubject(createdId, formData.teachingSubject, email);
+      if (createdId && driveFolderUrl) localDb.setTeacherDriveFolder(createdId, driveFolderUrl);
       navigate('/teacher', { replace: true });
     } catch (err) {
       const taken = /artıq qeydiyyat/i.test(String(err?.response?.data?.message || ''));

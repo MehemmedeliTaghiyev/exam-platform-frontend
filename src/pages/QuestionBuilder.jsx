@@ -1,16 +1,14 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
-import { ArrowLeft, BarChart3, ExternalLink, FileDown } from 'lucide-react';
+import { ArrowLeft, ExternalLink } from 'lucide-react';
 import AppShell from '../components/AppShell';
-import { addQuestion, fetchExam, fetchOwnProfile, fetchQuestions, paperQuestionsOf, saveAnswerKey, saveDriveFileMarker, updateExam } from '../lib/examApi';
+import { addQuestion, fetchExam, fetchOwnProfile, fetchQuestions, saveAnswerKey, saveDriveFileMarker, updateExam } from '../lib/examApi';
 import { localDb } from '../lib/localDb';
 import { errorMessage, examCanEdit, isLetterOption, isOpenChoiceOption, optionLetter } from '../lib/utils';
 import { driveFileViewUrl, examDriveFileId, parseDriveFileId } from '../lib/driveLinks';
-import { canShareExamPublic, resolvedShareVisibility } from '../lib/syllabus';
 import DrivePreview from '../components/DrivePreview';
-import { dropTeacherPdf } from '../lib/teacherPdfCache';
-import { exportExamToDocx } from '../lib/exportDocx';
+import { createTeacherDriveFolder, placeTeacherExamPdf } from '../lib/teacherDrive';
 
 const LETTERS = [
   { value: 'A', label: 'A' },
@@ -41,7 +39,7 @@ export default function QuestionBuilder() {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { user } = useContext(AuthContext);
+  const { user, patchUser } = useContext(AuthContext);
   const [exam, setExam] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -66,7 +64,20 @@ export default function QuestionBuilder() {
       setExam(examData);
       const fileId = examDriveFileId(examData);
       setDriveLink(fileId ? driveFileViewUrl(fileId) : '');
-      setFolderUrl(me?.driveFolderUrl || '');
+      const teacherName = user?.fullName || me?.fullName || [user?.firstName, user?.lastName].filter(Boolean).join(' ');
+      let folder = me?.driveFolderUrl || user?.driveFolderUrl || '';
+      if (!folder && teacherName) {
+        try {
+          const created = await createTeacherDriveFolder(teacherName);
+          folder = created?.url || '';
+          const teacherId = user?.id || me?.id;
+          if (folder && teacherId) localDb.setTeacherDriveFolder(teacherId, folder);
+          if (folder) patchUser({ driveFolderUrl: folder });
+        } catch (err) {
+          setMessage(errorMessage(err, 'Drive qovluğu açılmadı.'));
+        }
+      }
+      setFolderUrl(folder);
       setQuestions(qs);
       const nextKey = {};
       const nextOpen = {};
@@ -89,7 +100,7 @@ export default function QuestionBuilder() {
 
   useEffect(() => {
     load();
-  }, [id]);
+  }, [id, user?.id]);
 
   useEffect(() => {
     seededRef.current = '';
@@ -115,7 +126,11 @@ export default function QuestionBuilder() {
     setDriveBusy(true);
     setMessage('');
     try {
-      const pdfFileUrl = driveFileViewUrl(fileId);
+      const teacherName = user?.fullName || [user?.firstName, user?.lastName].filter(Boolean).join(' ');
+      const placed = teacherName ? await placeTeacherExamPdf(teacherName, fileId) : null;
+      const savedId = placed?.fileId || fileId;
+      if (placed?.url) setFolderUrl(placed.url);
+      const pdfFileUrl = driveFileViewUrl(savedId);
       await updateExam(id, {
         subjectId: exam?.subjectId,
         title: exam?.title,
@@ -128,7 +143,7 @@ export default function QuestionBuilder() {
         description: exam?.description,
         pdfFileUrl,
       });
-      await saveDriveFileMarker(id, fileId);
+      await saveDriveFileMarker(id, savedId);
       setDriveLink(pdfFileUrl);
       setLinked(true);
       await load();
@@ -217,68 +232,10 @@ export default function QuestionBuilder() {
     }
   };
 
-  const publishDraft = async (visibility = 'private') => {
-    if (refuseEdit()) return;
-    if (!exam) return;
-    try {
-      const vis = resolvedShareVisibility(exam, visibility);
-      if (visibility === 'public' && vis !== 'public') {
-        setMessage('Qarışıq / çox mövzulu sınaq yalnız öz tələbələrinizlə paylaşılır.');
-        return;
-      }
-      const start = exam.startTime || new Date().toISOString();
-      const duration = exam.durationMinutes || 45;
-      const end = exam.endTime || new Date(Date.now() + duration * 60 * 1000).toISOString();
-      const status = new Date(start).getTime() > Date.now() ? 'Scheduled' : 'Live';
-      const paperCount = paperQuestionsOf(questions).length;
-      const fileId = examDriveFileId({ ...exam, pdfFileUrl: driveLink || exam.pdfFileUrl });
-      if (!paperCount && !fileId) {
-        setMessage('Əvvəl PDF linkini əlavə edin, sonra dərc edin.');
-        return;
-      }
-      if (fileId) await saveDriveFileMarker(id, fileId);
-      await updateExam(id, {
-        subjectId: exam.subjectId,
-        title: exam.title,
-        durationMinutes: duration,
-        totalQuestions: paperCount || exam.totalQuestions || 1,
-        startTime: start,
-        endTime: end,
-        status,
-        isDraft: false,
-        visibility: vis,
-        isPublic: vis === 'public',
-        description: exam.description,
-        pdfFileUrl: driveFileViewUrl(examDriveFileId({ ...exam, pdfFileUrl: driveLink || exam.pdfFileUrl })),
-      });
-      if (user?.id) {
-        const prev = localDb.getPublicTeachers().find((t) => String(t.id) === String(user.id));
-        const subjects = new Set(prev?.subjects || []);
-        if (exam.subjectName) subjects.add(exam.subjectName);
-        localDb.upsertPublicTeacher({
-          id: user.id,
-          fullName: user.fullName || user.email,
-          position: user.position || 'Digər',
-          email: user.email,
-          subjects: Array.from(subjects),
-        });
-      }
-      dropTeacherPdf(id);
-      setMessage(
-        visibility === 'public'
-          ? 'İmtahan açıq dərc olundu.'
-          : 'İmtahan özəl dərc olundu. Yalnız sizin şagirdləriniz görəcək.',
-      );
-      await load();
-    } catch (err) {
-      setMessage(errorMessage(err, 'İmtahan dərc olunmadı.'));
-    }
-  };
-
   const slotCount = Math.max(0, Number(exam?.totalQuestions) || 0);
   const answerRows = questions.filter((q) => !String(q.text || '').includes('__DRIVE__'));
   const fileReady = linked && Boolean(examDriveFileId({ ...exam, pdfFileUrl: driveLink }));
-  const driveHref = folderUrl || 'https://drive.google.com/drive/my-drive';
+  const driveHref = folderUrl || '';
 
   return (
     <AppShell tone="paper" title="İmtahan vərəqi">
@@ -293,24 +250,6 @@ export default function QuestionBuilder() {
               <p>{[exam?.subjectName || 'Riyaziyyat', slotCount ? `${slotCount} sual` : ''].filter(Boolean).join(' · ')}</p>
             </div>
           </div>
-          <div className="st-actions">
-            <button type="button" className="ns-sm" onClick={() => publishDraft('private')}>Özəl dərc</button>
-            <button
-              type="button"
-              className="ns-sm red"
-              disabled={exam && !canShareExamPublic(exam)}
-              title={exam && !canShareExamPublic(exam) ? 'Qarışıq sınaq yalnız öz tələbələrlə' : undefined}
-              onClick={() => publishDraft('public')}
-            >
-              Açıq dərc
-            </button>
-            <button type="button" className="ns-sm" onClick={() => navigate(`/teacher/exams/${id}/stats`)}>
-              <BarChart3 size={16} /> Statistika
-            </button>
-            <button type="button" className="ns-sm" onClick={() => exportExamToDocx(exam, questions)}>
-              <FileDown size={16} /> Word
-            </button>
-          </div>
         </div>
 
         {location.state?.localSaved ? (
@@ -323,10 +262,16 @@ export default function QuestionBuilder() {
 
         <section className="iv-card">
           <h3>PDF-i imtahana bağla</h3>
-          <p>Drive-a PDF yükləyin, faylın linkini götürüb bura yapışdırın. Qovluq linki yox, faylın öz linki olmalıdır.</p>
-          <a className="iv-drive" href={driveHref} target="_blank" rel="noreferrer">
-            <ExternalLink size={16} /> PDF-i imtahana bağla
-          </a>
+          <p>Düymə sizin adınıza açılmış Drive qovluğunu açır. PDF-i həmin qovluğun içinə yükləyin, sonra faylın öz linkini bura yapışdırın.</p>
+          {driveHref ? (
+            <a className="iv-drive" href={driveHref} target="_blank" rel="noreferrer">
+              <ExternalLink size={16} /> PDF-i imtahana bağla
+            </a>
+          ) : (
+            <button type="button" className="iv-drive" disabled>
+              {loading ? 'Qovluq hazırlanır...' : 'Qovluq açılmadı'}
+            </button>
+          )}
           <form onSubmit={handleSaveDrive} className="iv-form">
             <label htmlFor="iv-link">Fayl linki</label>
             <input

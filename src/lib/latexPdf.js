@@ -121,6 +121,13 @@ async function blobToBase64(blob) {
 
 export async function saveAndOpenPdf(blob, filename, { openPreview = false } = {}) {
   const safeName = String(filename || 'material.pdf').replace(/[^\w.\-əöüğçşıİƏÖÜĞÇŞ ]+/gi, '_') || 'material.pdf';
+  if (/\.docx$/i.test(safeName)) {
+    const typed = blob?.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      ? blob
+      : new Blob([blob], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+    downloadBlob(typed, safeName);
+    return safeName;
+  }
   if (!/\.pdf$/i.test(safeName)) {
     return saveAndOpenPdf(blob, `${safeName}.pdf`, { openPreview });
   }

@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import AppShell from '../components/AppShell';
-import { attachQuestionsToExam, createExam, fetchExam, fetchExams, fetchQuestions, paperQuestionsOf, updateExam } from '../lib/examApi';
+import { attachQuestionsToExam, createExam, createSubject, fetchExam, fetchExams, fetchQuestions, fetchSubjects, paperQuestionsOf, updateExam } from '../lib/examApi';
 import { practiceTeacherExams } from '../lib/practice';
 import { errorMessage, isClientGeneratedExamId, resolveExamStatus } from '../lib/utils';
 import { localDb } from '../lib/localDb';
@@ -45,6 +45,24 @@ function resolveTeacherSubject(user) {
 }
 
 
+async function subjectForShare(name) {
+  const want = String(name || 'Riyaziyyat').trim().toLocaleLowerCase('az');
+  const match = (rows) => rows.find((row) => String(row.name || '').trim().toLocaleLowerCase('az') === want)
+    || rows.find((row) => /riyaz/i.test(String(row.name || '')));
+  const listed = await fetchSubjects().catch(() => []);
+  let subject = match(listed);
+  if (!subject?.id) {
+    const created = await createSubject(name || 'Riyaziyyat');
+    const again = await fetchSubjects().catch(() => []);
+    subject = match(again) || (again.some((row) => String(row.id) === String(created?.id)) ? created : null);
+  }
+  const id = Number(subject?.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new Error('Fənn serverdə tapılmadı. Paylaşım dayandırıldı.');
+  }
+  return { id, name: subject.name || name || 'Riyaziyyat' };
+}
+
 export default function TeacherStorage() {
   const { user } = useContext(AuthContext);
   const subject = resolveTeacherSubject(user);
@@ -64,6 +82,7 @@ export default function TeacherStorage() {
   const [sending, setSending] = useState(false);
   const [downloadId, setDownloadId] = useState('');
   const [toast, setToast] = useState('');
+  const [sharePick, setSharePick] = useState(null);
   const [catalog, setCatalog] = useState({ packs: [], weekly: [], connected: false });
   const [arrivedFilter, setArrivedFilter] = useState('all'); // all | today | week | month
   const tokens = useTeacherTokens(user);
@@ -277,13 +296,15 @@ export default function TeacherStorage() {
       const description = withMixedMark(`${pack.title}\n[[STORAGE:${pack.id}]]`, mixed);
       const end = new Date();
       end.setDate(end.getDate() + 7);
+      const subjectRow = await subjectForShare(pack.subject);
       const payload = {
         title: pack.title,
         description,
         totalQuestions: pack.totalQuestions || qs.length || 25,
         durationMinutes: pack.durationMinutes,
         teacherId: user?.id,
-        subjectName: pack.subject,
+        subjectId: subjectRow.id,
+        subjectName: subjectRow.name,
         startTime: new Date().toISOString(),
         endTime: end.toISOString(),
         visibility: vis,
@@ -314,6 +335,7 @@ export default function TeacherStorage() {
         ...shared,
         [pack.id]: { examId, visibility: vis, at: new Date().toISOString() },
       });
+      setToast(vis === 'public' ? 'Açıq paylaşıldı.' : 'Şagirdlərinizlə paylaşıldı.');
     } catch (err) {
       setError(errorMessage(err, 'Paylaşılmadı.'));
     } finally {
@@ -543,11 +565,26 @@ export default function TeacherStorage() {
     return 'private';
   };
 
-  const changeShare = (pack, value) => {
+  const pickShare = (pack, value) => {
     if (!unlocked || busyId) return;
-    if (value === 'students') share(pack, 'private');
-    else if (value === 'public') share(pack, 'public');
-    else keep(pack);
+    if (value === 'private') {
+      setSharePick((prev) => (prev?.id === pack.id ? null : prev));
+      keep(pack);
+      return;
+    }
+    if (value === 'public' && packIsMixed(pack)) {
+      setError('Qarışıq / çox mövzulu sınaq yalnız öz tələbələrinizlə paylaşılır.');
+      return;
+    }
+    setError('');
+    setSharePick({ id: pack.id, level: value });
+  };
+
+  const confirmShare = (pack) => {
+    if (!sharePick || sharePick.id !== pack.id || busyId) return;
+    const level = sharePick.level;
+    setSharePick(null);
+    share(pack, level === 'public' ? 'public' : 'private');
   };
 
   const quizTotal = quizCount * perPaper;
@@ -645,6 +682,7 @@ export default function TeacherStorage() {
                   ? (pack.title || pack.kind)
                   : `${pack.kind} ${String(pack.id).split('-').pop() || ''}`.trim();
               const level = shareLevel(pack);
+              const shownLevel = sharePick?.id === pack.id ? sharePick.level : level;
               return (
                 <article key={pack.id} className="an-ex">
                   <div className="an-tags">
@@ -670,15 +708,19 @@ export default function TeacherStorage() {
                     <select
                       className="an-share"
                       aria-label="Paylaşım"
-                      value={level}
+                      value={shownLevel}
                       disabled={!unlocked || busyId === pack.id}
-                      onChange={(e) => changeShare(pack, e.target.value)}
+                      onChange={(e) => pickShare(pack, e.target.value)}
                     >
                       <option value="private">{busyId === pack.id ? '...' : 'Paylaşım: Özəl'}</option>
                       <option value="students">Paylaşım: Şagirdlərlə</option>
                       {mixed ? null : <option value="public">Paylaşım: Açıq</option>}
                     </select>
-
+                    {sharePick?.id === pack.id ? (
+                      <button type="button" className="an-share-go" disabled={busyId === pack.id} onClick={() => confirmShare(pack)}>
+                        {busyId === pack.id ? 'Paylaşılır...' : 'Paylaş'}
+                      </button>
+                    ) : null}
                   </div>
                 </article>
               );

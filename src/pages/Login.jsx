@@ -13,7 +13,12 @@ export default function Login() {
   const [rememberPassword, setRememberPassword] = useState(saved.rememberPassword);
   const [showPassword, setShowPassword] = useState(false);
   const location = useLocation();
-  const [error, setError] = useState(location.state?.notice || '');
+  const [error, setError] = useState(() => location.state?.notice || sessionStorage.getItem('login_notice') || '');
+
+  useEffect(() => {
+    const id = window.setTimeout(() => sessionStorage.removeItem('login_notice'), 1500);
+    return () => window.clearTimeout(id);
+  }, []);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { login } = useContext(AuthContext);
   const navigate = useNavigate();
@@ -47,8 +52,8 @@ export default function Login() {
       const next = new URLSearchParams(location.search).get('next') || '';
       const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '';
       if (safeNext && userData?.role === 'Student' && safeNext.startsWith('/student')) navigate(safeNext);
-      else if (userData?.role === 'Admin') navigate('/admin');
-      else if (userData?.role === 'Teacher') navigate('/teacher');
+      else if (userData?.role === 'Admin') navigate(safeNext.startsWith('/admin') ? safeNext : '/admin');
+      else if (userData?.role === 'Teacher') navigate(safeNext.startsWith('/teacher') ? safeNext : '/teacher');
       else navigate('/student');
     } catch (err) {
       if (!remember && !rememberPassword) {

@@ -96,6 +96,19 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   useEffect(() => {
+    const onExpired = () => {
+      const here = `${window.location.pathname}${window.location.search}`;
+      sessionStorage.setItem('login_notice', 'Sessiya bitib. Yenidən daxil olun.');
+      logout();
+      if (window.location.pathname.startsWith('/login')) return;
+      const next = here.startsWith('/') && !here.startsWith('//') ? `?next=${encodeURIComponent(here)}` : '';
+      navigate(`/login${next}`, { replace: true, state: { notice: 'Sessiya bitib. Yenidən daxil olun.' } });
+    };
+    window.addEventListener('session-expired', onExpired);
+    return () => window.removeEventListener('session-expired', onExpired);
+  }, [navigate]);
+
+  useEffect(() => {
     const onClosed = (event) => {
       let stored = null;
       try {

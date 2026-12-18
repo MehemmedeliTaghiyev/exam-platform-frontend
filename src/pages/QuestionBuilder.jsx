@@ -1,18 +1,15 @@
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
-import { ArrowLeft, FileDown, BarChart3, Upload } from 'lucide-react';
+import { ArrowLeft, BarChart3, ExternalLink, FileDown } from 'lucide-react';
 import AppShell from '../components/AppShell';
-import PaperPreview from '../components/PaperPreview';
-import PdfViewer from '../components/PdfViewer';
-import { Button, Card, Input, Skeleton } from '../components/ui';
 import { addQuestion, fetchExam, fetchOwnProfile, fetchQuestions, paperQuestionsOf, saveAnswerKey, saveDriveFileMarker, updateExam } from '../lib/examApi';
 import { localDb } from '../lib/localDb';
 import { errorMessage, examCanEdit, isLetterOption, isOpenChoiceOption, optionLetter } from '../lib/utils';
 import { driveFileViewUrl, examDriveFileId, parseDriveFileId } from '../lib/driveLinks';
 import { canShareExamPublic, resolvedShareVisibility } from '../lib/syllabus';
 import DrivePreview from '../components/DrivePreview';
-import { dropTeacherPdf, peekTeacherPdf, stashTeacherPdf } from '../lib/teacherPdfCache';
+import { dropTeacherPdf } from '../lib/teacherPdfCache';
 import { exportExamToDocx } from '../lib/exportDocx';
 
 const LETTERS = [
@@ -36,8 +33,8 @@ function letterOf(question) {
   if (correct && isOpenChoiceOption(correct)) return 'OPEN';
   if (correct && isLetterOption(correct)) return optionLetter(correct);
   const idx = (question.options || []).findIndex((o) => o.isCorrect);
-  if (idx < 0) return 'A';
-  return LETTERS[idx]?.value || 'A';
+  if (idx < 0) return '';
+  return LETTERS[idx]?.value || '';
 }
 
 export default function QuestionBuilder() {
@@ -48,10 +45,6 @@ export default function QuestionBuilder() {
   const [exam, setExam] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState('edit');
-  const [pdfFile, setPdfFile] = useState(null);
-  const [pdfCount, setPdfCount] = useState('');
-  const [pdfBusy, setPdfBusy] = useState(false);
   const [driveLink, setDriveLink] = useState('');
   const [folderUrl, setFolderUrl] = useState('');
   const [driveBusy, setDriveBusy] = useState(false);
@@ -59,6 +52,8 @@ export default function QuestionBuilder() {
   const [openKeys, setOpenKeys] = useState({});
   const [kinds, setKinds] = useState({});
   const [message, setMessage] = useState('');
+  const [linked, setLinked] = useState(false);
+  const seededRef = useRef('');
 
   const load = async () => {
     setLoading(true);
@@ -84,6 +79,9 @@ export default function QuestionBuilder() {
       setAnswerKey(nextKey);
       setOpenKeys(nextOpen);
       setKinds(nextKinds);
+      setLinked(Boolean(fileId));
+    } catch (err) {
+      setMessage(errorMessage(err, 'İmtahan açılmadı.'));
     } finally {
       setLoading(false);
     }
@@ -94,8 +92,7 @@ export default function QuestionBuilder() {
   }, [id]);
 
   useEffect(() => {
-    const cached = peekTeacherPdf(id);
-    if (cached) setPdfFile(cached);
+    seededRef.current = '';
   }, [id]);
 
   const refuseEdit = () => {
@@ -123,7 +120,7 @@ export default function QuestionBuilder() {
         subjectId: exam?.subjectId,
         title: exam?.title,
         durationMinutes: exam?.durationMinutes,
-        totalQuestions: questions.length || exam?.totalQuestions || 1,
+        totalQuestions: Number(exam?.totalQuestions) || 1,
         startTime: exam?.startTime,
         endTime: exam?.endTime,
         status: exam?.status || 'Draft',
@@ -133,8 +130,9 @@ export default function QuestionBuilder() {
       });
       await saveDriveFileMarker(id, fileId);
       setDriveLink(pdfFileUrl);
+      setLinked(true);
       await load();
-      setMessage('PDF bağlandı. Sual sayını yazıb hər sual üçün düzgün cavabı əl ilə daxil edin.');
+      setMessage('PDF bağlandı. Aşağıda hər sualın düzgün cavabını seçin.');
     } catch (err) {
       setMessage(errorMessage(err, 'Drive linki saxlanılmadı.'));
     } finally {
@@ -154,7 +152,7 @@ export default function QuestionBuilder() {
         type: 'SingleChoice',
         inputKind: 'Choice',
         options: [
-          { optionText: 'A', isCorrect: i === 0 },
+          { optionText: 'A', isCorrect: false },
           { optionText: 'B', isCorrect: false },
           { optionText: 'C', isCorrect: false },
           { optionText: 'D', isCorrect: false },
@@ -165,52 +163,25 @@ export default function QuestionBuilder() {
     }
   };
 
-  const handlePdfAttach = async (e) => {
-    e.preventDefault();
-    if (refuseEdit()) return;
-    if (!pdfFile) {
-      setMessage('PDF seçin.');
-      return;
-    }
-    setPdfBusy(true);
-    setMessage('');
-    try {
-      stashTeacherPdf(id, pdfFile);
-      const wanted = parseInt(pdfCount, 10);
-      if (Number.isFinite(wanted) && wanted > 0) await seedAnswerSlots(wanted);
-      await load();
-      setMessage('PDF yükləndi. Suallar PDF-dən çıxarılmır — aşağıda hər sual üçün düzgün cavabı özünüz seçin.');
-    } catch (err) {
-      setMessage(errorMessage(err, 'PDF saxlanılmadı.'));
-    } finally {
-      setPdfBusy(false);
-    }
-  };
+  useEffect(() => {
+    if (loading || !linked || !exam || seededRef.current === String(id)) return undefined;
+    const wanted = Math.max(0, Math.min(200, Number(exam.totalQuestions) || 0));
+    const have = questions.filter((q) => !String(q.text || '').includes('__DRIVE__')).length;
+    if (!wanted || have >= wanted) return undefined;
+    let cancel = false;
+    seededRef.current = String(id);
+    seedAnswerSlots(wanted)
+      .then(() => { if (!cancel) return load(); })
+      .catch((err) => {
+        seededRef.current = '';
+        if (!cancel) setMessage(errorMessage(err, 'Cavab yerləri açılmadı.'));
+      });
+    return () => { cancel = true; };
+  }, [loading, linked, id, exam?.totalQuestions, questions.length]);
 
-  const handleOpenAnswerSlots = async (e) => {
-    e.preventDefault();
-    if (refuseEdit()) return;
-    const wanted = parseInt(pdfCount, 10);
-    if (!Number.isFinite(wanted) || wanted < 1) {
-      setMessage('Əvvəl sual sayını yazın.');
-      return;
-    }
-    setPdfBusy(true);
-    setMessage('');
-    try {
-      await seedAnswerSlots(wanted);
-      await load();
-      setMessage(`${wanted} sual yeri açıldı. Hər sualın düzgün variantını əl ilə seçin.`);
-    } catch (err) {
-      setMessage(errorMessage(err, 'Cavab yerləri açılmadı.'));
-    } finally {
-      setPdfBusy(false);
-    }
-  };
-
-  const persistKey = async (nextKey, nextOpen = openKeys) => {
+  const persistKey = async (nextKey, nextOpen = openKeys, nextKinds = kinds) => {
     const answers = questions.map((q) => {
-      const kind = kinds[q.id] || (isOpenQuestion(q) ? q.inputKind : 'Choice');
+      const kind = nextKinds[q.id] || (isOpenQuestion(q) ? q.inputKind : 'Choice');
       if (kind !== 'Choice') {
         return {
           questionId: q.id,
@@ -236,9 +207,11 @@ export default function QuestionBuilder() {
   const handleMarkCorrect = async (question, letter) => {
     if (refuseEdit()) return;
     const nextKey = { ...answerKey, [question.id]: letter };
+    const nextKinds = { ...kinds, [question.id]: 'Choice' };
     setAnswerKey(nextKey);
+    setKinds(nextKinds);
     try {
-      await persistKey(nextKey);
+      await persistKey(nextKey, openKeys, nextKinds);
     } catch (err) {
       setMessage(errorMessage(err, 'Düzgün variant yazılmadı.'));
     }
@@ -260,7 +233,7 @@ export default function QuestionBuilder() {
       const paperCount = paperQuestionsOf(questions).length;
       const fileId = examDriveFileId({ ...exam, pdfFileUrl: driveLink || exam.pdfFileUrl });
       if (!paperCount && !fileId) {
-        setMessage('Əvvəl PDF-i bağlayın və ya sual sayını yazıb cavabları daxil edin, sonra dərc edin.');
+        setMessage('Əvvəl PDF linkini əlavə edin, sonra dərc edin.');
         return;
       }
       if (fileId) await saveDriveFileMarker(id, fileId);
@@ -291,15 +264,10 @@ export default function QuestionBuilder() {
         });
       }
       dropTeacherPdf(id);
-      setPdfFile(null);
       setMessage(
-        paperCount
-          ? (visibility === 'public'
-            ? 'İmtahan açıq dərc olundu. Ümumi zonada fənninizə görə görünür.'
-            : 'İmtahan özəl dərc olundu. Yalnız sizin şagirdləriniz görəcək.')
-          : (visibility === 'public'
-            ? 'İmtahan açıq dərc olundu. Şagirdlər PDF-i görəcək, cavablar sizin daxil etdiyiniz açardır.'
-            : 'İmtahan özəl dərc olundu. Şagirdlər PDF-i görəcək, cavablar sizin daxil etdiyiniz açardır.'),
+        visibility === 'public'
+          ? 'İmtahan açıq dərc olundu.'
+          : 'İmtahan özəl dərc olundu. Yalnız sizin şagirdləriniz görəcək.',
       );
       await load();
     } catch (err) {
@@ -307,217 +275,118 @@ export default function QuestionBuilder() {
     }
   };
 
+  const slotCount = Math.max(0, Number(exam?.totalQuestions) || 0);
+  const answerRows = questions.filter((q) => !String(q.text || '').includes('__DRIVE__'));
+  const fileReady = linked && Boolean(examDriveFileId({ ...exam, pdfFileUrl: driveLink }));
+  const driveHref = folderUrl || 'https://drive.google.com/drive/my-drive';
+
   return (
-    <AppShell title="İmtahan vərəqi">
-      <div className="mb-5 rounded-[24px] bg-[var(--card)] p-4 ring-1 ring-[var(--line)]">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex min-w-0 items-start gap-3">
-            <Button variant="ghost" onClick={() => navigate('/teacher')}>
-              <ArrowLeft size={16} /> Geri
-            </Button>
-            <div className="min-w-0">
-              <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[var(--muted)]">Müəllim · sınaq</p>
-              <h2 className="mt-1 truncate text-xl font-black">{exam?.title || `İmtahan #${id}`}</h2>
-              <p className="mt-1 text-sm font-semibold text-[var(--muted)]">{exam?.subjectName} · {questions.length} sual</p>
+    <AppShell tone="paper" title="İmtahan vərəqi">
+      <div className="iv">
+        <div className="st-bar">
+          <div className="st-title">
+            <button type="button" className="st-back" onClick={() => navigate('/teacher')}>
+              <ArrowLeft size={18} /> Geri
+            </button>
+            <div>
+              <h2>{exam?.title || 'İmtahan vərəqi'}</h2>
+              <p>{[exam?.subjectName || 'Riyaziyyat', slotCount ? `${slotCount} sual` : ''].filter(Boolean).join(' · ')}</p>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-            <Button variant="secondary" onClick={() => publishDraft('private')}>Özəl dərc</Button>
-            <Button
+          <div className="st-actions">
+            <button type="button" className="ns-sm" onClick={() => publishDraft('private')}>Özəl dərc</button>
+            <button
+              type="button"
+              className="ns-sm red"
               disabled={exam && !canShareExamPublic(exam)}
               title={exam && !canShareExamPublic(exam) ? 'Qarışıq sınaq yalnız öz tələbələrlə' : undefined}
               onClick={() => publishDraft('public')}
             >
               Açıq dərc
-            </Button>
-            <Button variant="secondary" onClick={() => navigate(`/teacher/exams/${id}/stats`)}>
+            </button>
+            <button type="button" className="ns-sm" onClick={() => navigate(`/teacher/exams/${id}/stats`)}>
               <BarChart3 size={16} /> Statistika
-            </Button>
-            <Button variant="secondary" onClick={() => exportExamToDocx(exam, questions)}>
+            </button>
+            <button type="button" className="ns-sm" onClick={() => exportExamToDocx(exam, questions)}>
               <FileDown size={16} /> Word
-            </Button>
+            </button>
           </div>
         </div>
-      </div>
 
-      {location.state?.localSaved && (
-        <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-          İmtahan bu cihazda saxlanıldı. Sualları əlavə edin — vərəq görünüşü və Word export hazır olacaq.
-        </div>
-      )}
+        {location.state?.localSaved ? (
+          <p className="iv-note">İmtahan bu cihazda saxlanıldı. PDF linkini bağlayın.</p>
+        ) : null}
+        {exam && !examCanEdit(exam) ? (
+          <p className="iv-note bad">Bu imtahan yaradılandan 7 gün sonra yenidən redaktə üçün açılır.</p>
+        ) : null}
+        {message ? <p className="iv-note">{message}</p> : null}
 
-      <div className="mb-4 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 dark:border-slate-700 dark:bg-slate-900 dark:text-gray-100">
-        Öz sınağınızda PDF yükləyin və hər sualın düzgün cavabını əl ilə seçin. AI ilə kartlara çevirmə yoxdur.
-      </div>
+        <section className="iv-card">
+          <h3>PDF-i imtahana bağla</h3>
+          <p>Drive-a PDF yükləyin, faylın linkini götürüb bura yapışdırın. Qovluq linki yox, faylın öz linki olmalıdır.</p>
+          <a className="iv-drive" href={driveHref} target="_blank" rel="noreferrer">
+            <ExternalLink size={16} /> PDF-i imtahana bağla
+          </a>
+          <form onSubmit={handleSaveDrive} className="iv-form">
+            <label htmlFor="iv-link">Fayl linki</label>
+            <input
+              id="iv-link"
+              type="url"
+              value={driveLink}
+              placeholder="https://drive.google.com/file/d/.../view"
+              onChange={(event) => setDriveLink(event.target.value)}
+            />
+            <button type="submit" className="iv-go" disabled={driveBusy}>
+              {driveBusy ? 'Saxlanılır...' : 'Linki əlavə et'}
+            </button>
+          </form>
+        </section>
 
-      {exam && !examCanEdit(exam) ? (
-        <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          Bu imtahan yaradılandan 7 gün sonra yenidən redaktə üçün açılır.
-        </p>
-      ) : null}
-
-      {message && (
-        <p className="mb-4 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-950 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-100">
-          {message}
-        </p>
-      )}
-
-      <div className="mb-6 flex w-full gap-1 rounded-2xl bg-[var(--card)] p-1 ring-1 ring-[var(--line)] sm:w-fit">
-        <button
-          type="button"
-          onClick={() => setTab('edit')}
-          className={`min-h-11 flex-1 rounded-xl px-4 text-sm font-extrabold transition-all sm:flex-none ${
-            tab === 'edit' ? 'bg-[var(--accent)] text-[#3a2200]' : 'text-[var(--muted)]'
-          }`}
-        >
-          Suallar
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('paper')}
-          className={`min-h-11 flex-1 rounded-xl px-4 text-sm font-extrabold transition-all sm:flex-none ${
-            tab === 'paper' ? 'bg-[var(--accent)] text-[#3a2200]' : 'text-[var(--muted)]'
-          }`}
-        >
-          Vərəq
-        </button>
-        <button
-          type="button"
-          onClick={() => navigate(`/teacher/exams/${id}/stats`)}
-          className="min-h-11 flex-1 rounded-xl px-4 text-sm font-extrabold text-[var(--muted)] sm:flex-none"
-        >
-          Statistika
-        </button>
-      </div>
-
-      {tab === 'paper' ? (
-        loading ? (
-          <Skeleton className="h-[480px]" />
-        ) : (
-          <PaperPreview exam={exam} questions={questions} />
-        )
-      ) : (
-        <div className="space-y-8">
-          <Card>
-            <h3 className="mb-2 text-base font-bold">1. PDF-i imtahana bağla</h3>
-            <p className="mb-4 text-sm text-gray-500">
-              Faylı “linki olanlar baxa bilər” edin, sonra <strong>faylın</strong> (qovluq yox) linkini yazın.
-              Suallar PDF-dən çıxarılmır — şagird PDF-i görür, düzgün cavabları siz əl ilə yazırsınız.
-            </p>
-            {folderUrl ? (
-              <a
-                className="mb-4 inline-block text-sm font-medium text-brand-700 underline dark:text-brand-300"
-                href={folderUrl}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Sizin Drive qovluğunu açın
-              </a>
-            ) : null}
-            <form onSubmit={handleSaveDrive} className="space-y-4">
-              <Input
-                label="Bu imtahanın Drive fayl linki"
-                value={driveLink}
-                onChange={(e) => setDriveLink(e.target.value)}
-                placeholder="https://drive.google.com/file/d/.../view"
-              />
-              <Button type="submit" disabled={driveBusy}>
-                {driveBusy ? 'Saxlanılır...' : 'Faylı imtahana bağla'}
-              </Button>
-            </form>
-          </Card>
-
-          <Card>
-            <h3 className="mb-2 text-base font-bold">2. PDF yüklə və cavabları əl ilə yaz</h3>
-            <p className="mb-4 text-sm text-gray-500">
-              PDF-dən sual çıxarılmır. Sual sayını yazın, hər sual üçün A–E və ya Açıq düzgün cavabı seçin.
-            </p>
-            <form onSubmit={handlePdfAttach} className="space-y-4">
-              <input
-                type="file"
-                accept="application/pdf,.pdf"
-                onChange={(e) => setPdfFile(e.target.files?.[0] || null)}
-                className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-brand-600 file:px-4 file:py-2 file:text-white"
-              />
-              <Input
-                label="Sual sayı"
-                type="number"
-                min="1"
-                max="200"
-                value={pdfCount}
-                onChange={(e) => setPdfCount(e.target.value)}
-              />
-              <div className="flex flex-wrap gap-2">
-                <Button type="submit" disabled={pdfBusy}>
-                  <Upload size={16} /> {pdfBusy ? 'Saxlanılır...' : 'PDF-i yüklə'}
-                </Button>
-                <Button type="button" variant="secondary" disabled={pdfBusy} onClick={handleOpenAnswerSlots}>
-                  Cavab yerlərini aç
-                </Button>
-              </div>
-            </form>
-          </Card>
-
-          {examDriveFileId({ ...exam, pdfFileUrl: driveLink }) ? (
+        {fileReady ? (
+          <>
             <DrivePreview exam={{ ...exam, pdfFileUrl: driveLink }} title="Bu imtahanın PDF-i" />
-          ) : null}
-
-          {loading ? (
-            <>
-              <Skeleton className="h-40" />
-              <Skeleton className="h-40" />
-            </>
-          ) : (
-            <div className={pdfFile ? 'grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]' : ''}>
-              {pdfFile ? (
-                <PdfViewer file={pdfFile} title="Orijinal PDF — yalnız müəllim" />
-              ) : null}
-              <div className="space-y-4">
-          {questions.filter((q) => !String(q.text || '').includes('__DRIVE__')).length === 0 ? (
-            <Card className="text-sm text-gray-500">
-              PDF-i yükləyin və sual sayını yazın. Sonra hər sualın düzgün cavabını əl ilə seçin.
-            </Card>
-          ) : (
-            questions.filter((q) => !String(q.text || '').includes('__DRIVE__')).map((q, idx) => (
-              <Card key={q.id || idx} className="space-y-3">
-                <p className="text-sm font-extrabold">Sual {idx + 1}</p>
-                <div className="flex flex-wrap gap-2">
-                  {LETTERS.map((letter) => {
-                    const current = answerKey[q.id] || letterOf(q);
-                    const on = current === letter.value;
-                    return (
-                      <button
-                        key={letter.value}
-                        type="button"
-                        onClick={() => handleMarkCorrect(q, letter.value)}
-                        className={`min-h-10 min-w-10 rounded-full px-3 text-sm font-extrabold ${
-                          on ? 'bg-[#7c6aff] text-white' : 'bg-gray-100 text-gray-600 dark:bg-slate-800 dark:text-gray-300'
-                        }`}
-                      >
-                        {letter.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                {(answerKey[q.id] || letterOf(q)) === 'OPEN' ? (
-                  <Input
-                    label="Açıq düzgün cavab"
-                    value={openKeys[q.id] || ''}
-                    onChange={(e) => {
-                      const nextOpen = { ...openKeys, [q.id]: e.target.value };
-                      setOpenKeys(nextOpen);
-                    }}
-                    onBlur={() => persistKey(answerKey, { ...openKeys })}
-                  />
-                ) : null}
-              </Card>
-            ))
-          )}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+            <section className="iv-card" aria-label="Cavablar">
+              <h3>Düzgün cavablar</h3>
+              <p>{slotCount} sual. Hər sual üçün A, B, C, D, E və ya Açıq seçilə bilər.</p>
+              {loading ? <p className="iv-wait">Cavab yerləri açılır...</p> : answerRows.map((q, idx) => {
+                const current = answerKey[q.id] ?? letterOf(q);
+                return (
+                  <div className="iv-q" key={q.id || idx}>
+                    <b>Sual {idx + 1}</b>
+                    <div className="iv-lets">
+                      {LETTERS.map((letter) => (
+                        <button
+                          key={letter.value}
+                          type="button"
+                          className={current === letter.value ? 'on' : ''}
+                          onClick={() => handleMarkCorrect(q, letter.value)}
+                        >
+                          {letter.label}
+                        </button>
+                      ))}
+                    </div>
+                    {current === 'OPEN' ? (
+                      <input
+                        type="text"
+                        value={openKeys[q.id] || ''}
+                        placeholder="Açıq düzgün cavab"
+                        onChange={(event) => setOpenKeys((prev) => ({ ...prev, [q.id]: event.target.value }))}
+                        onBlur={(event) => {
+                          const nextOpen = { ...openKeys, [q.id]: event.target.value };
+                          setOpenKeys(nextOpen);
+                          persistKey(answerKey, nextOpen);
+                        }}
+                      />
+                    ) : null}
+                  </div>
+                );
+              })}
+            </section>
+          </>
+        ) : (
+          <p className="iv-wait">Link əlavə olunandan sonra PDF ekrana düşəcək və {slotCount || 'seçilən'} sual üçün cavab yerləri açılacaq.</p>
+        )}
+      </div>
     </AppShell>
   );
 }

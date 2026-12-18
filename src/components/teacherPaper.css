@@ -3439,3 +3439,25 @@ html[data-theme="dark"] .shell-page.shell-paper .shell-title-greet {
 .nx-f .b-go:hover:not(:disabled) { background: #861627; }
 .nx-f .b-go:disabled { opacity: 0.4; cursor: not-allowed; }
 @media (max-width: 560px) { .nx-two { grid-template-columns: 1fr; } .nx-h, .nx-b, .nx-f { padding-left: 18px; padding-right: 18px; } .nx-f button { flex: 1; } }
+
+.iv { max-width: 920px; display: grid; gap: 16px; }
+.iv .st-actions .ns-sm { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; cursor: pointer; }
+.iv-card { padding: 22px 24px; border: 1.5px solid #e4e4e4; border-radius: 22px; background: #fff; }
+.iv-card h3 { margin: 0 0 8px; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+.iv-card p { margin: 0 0 14px; color: #5f5f5f; font-size: 15px; line-height: 1.5; }
+.iv-drive { display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 18px; border-radius: 999px; background: #a51c30; color: #fff; font-weight: 700; }
+.iv-drive:hover { background: #861627; }
+.iv-form { display: grid; gap: 8px; margin-top: 16px; }
+.iv-form label { font-size: 14px; font-weight: 700; }
+.iv-form input, .iv-q input { width: 100%; height: 52px; padding: 0 16px; border-radius: 14px; border: 1.5px solid #e4e4e4; font: inherit; font-size: 16px; }
+.iv-form input:focus, .iv-q input:focus { outline: none; border-color: #111; }
+.iv-go { justify-self: start; height: 46px; padding: 0 20px; border: 0; border-radius: 999px; background: #111; color: #fff; font-weight: 700; cursor: pointer; }
+.iv-go:disabled { opacity: 0.45; cursor: default; }
+.iv-note { margin: 0; padding: 12px 14px; border-radius: 14px; background: #f4f4f4; color: #111; }
+.iv-note.bad { background: #fdf3f5; color: #a51c30; }
+.iv-wait { margin: 0; color: #5f5f5f; }
+.iv-q { display: grid; gap: 10px; padding: 14px 0; border-top: 1.5px solid #f4f4f4; }
+.iv-q b { font-size: 16px; }
+.iv-lets { display: flex; flex-wrap: wrap; gap: 8px; }
+.iv-lets button { min-width: 44px; height: 44px; padding: 0 14px; border-radius: 999px; border: 1.5px solid #e4e4e4; background: #fff; font-weight: 800; cursor: pointer; }
+.iv-lets button.on { background: #a51c30; border-color: #a51c30; color: #fff; }

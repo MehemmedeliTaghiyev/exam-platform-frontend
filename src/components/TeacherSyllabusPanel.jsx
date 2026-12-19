@@ -5,6 +5,7 @@ import { AuthContext } from '../context/AuthContext';
 import { fetchExams } from '../lib/examApi';
 import { localDb } from '../lib/localDb';
 import { teacherSubjectOf } from '../lib/storageCatalog';
+import { examRowTitle } from './ExamRow';
 import { examAudience, isMixedSyllabusExam, teacherSyllabusState } from '../lib/syllabus';
 
 export default function TeacherSyllabusPanel() {
@@ -80,7 +81,7 @@ export default function TeacherSyllabusPanel() {
                   {topic.exams.map((exam) => (
                     <li key={exam.id}>
                       <button type="button" onClick={() => navigate(`/teacher/exams/${exam.id}`)}>
-                        {exam.title}
+                        {examRowTitle(exam)}
                       </button>
                       <small>
                         {isMixedSyllabusExam(exam) || examAudience(exam) === 'students' ? 'öz tələbələr' : 'hamı'}

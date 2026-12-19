@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import AppShell from '../components/AppShell';
 import { attachQuestionsToExam, createExam, createSubject, fetchExam, fetchExams, fetchQuestions, fetchSubjects, paperQuestionsOf, updateExam } from '../lib/examApi';
@@ -65,6 +65,7 @@ async function subjectForShare(name) {
 
 export default function TeacherStorage() {
   const { user } = useContext(AuthContext);
+  const navigate = useNavigate();
   const subject = resolveTeacherSubject(user);
   const [prefs, setPrefs] = useState(() => ({
     ...defaultPreferences(),
@@ -281,7 +282,7 @@ export default function TeacherStorage() {
 
   const packIsMixed = (pack) => isMixedExamKind(pack.kind) || !canShareExamPublic(packShareExam(pack));
 
-  const share = async (pack, visibility) => {
+  const share = async (pack, visibility, durationMinutes) => {
     if (!unlocked || busyId) return;
     const mixed = packIsMixed(pack);
     const vis = resolvedShareVisibility(packShareExam(pack), visibility);
@@ -293,22 +294,25 @@ export default function TeacherStorage() {
     setError('');
     try {
       const qs = await resolvePackQuestions(pack);
-      const description = withMixedMark(`${pack.title}\n[[STORAGE:${pack.id}]]`, mixed);
-      const end = new Date();
-      end.setDate(end.getDate() + 7);
+      const topic = (Array.isArray(pack.topics) ? pack.topics.join(', ') : String(pack.topics || pack.title || '')).trim();
+      const description = withMixedMark(`${topic}\n[[STORAGE:${pack.id}]]`, mixed);
+      const minutes = Math.max(1, Number(durationMinutes) || Number(pack.durationMinutes) || 50);
+      const start = new Date();
+      const end = new Date(start.getTime() + minutes * 60 * 1000);
       const subjectRow = await subjectForShare(pack.subject);
       const payload = {
         title: pack.title,
         description,
         totalQuestions: pack.totalQuestions || qs.length || 25,
-        durationMinutes: pack.durationMinutes,
+        durationMinutes: minutes,
         teacherId: user?.id,
         subjectId: subjectRow.id,
         subjectName: subjectRow.name,
-        startTime: new Date().toISOString(),
+        startTime: start.toISOString(),
         endTime: end.toISOString(),
         visibility: vis,
         isPublic: vis === 'public',
+        isDraft: false,
         status: 'Live',
         kind: pack.kind || 'teacher',
         rankingEnabled: true,
@@ -335,7 +339,8 @@ export default function TeacherStorage() {
         ...shared,
         [pack.id]: { examId, visibility: vis, at: new Date().toISOString() },
       });
-      setToast(vis === 'public' ? 'Açıq paylaşıldı.' : 'Şagirdlərinizlə paylaşıldı.');
+      setToast(vis === 'public' ? 'Açıq paylaşıldı. İmtahanlar bölməsinə düşdü.' : 'Şagirdlərinizlə paylaşıldı. İmtahanlar bölməsinə düşdü.');
+      navigate('/teacher');
     } catch (err) {
       setError(errorMessage(err, 'Paylaşılmadı.'));
     } finally {
@@ -577,14 +582,19 @@ export default function TeacherStorage() {
       return;
     }
     setError('');
-    setSharePick({ id: pack.id, level: value });
+    setSharePick({ id: pack.id, level: value, duration: String(pack.durationMinutes || 50) });
   };
 
   const confirmShare = (pack) => {
     if (!sharePick || sharePick.id !== pack.id || busyId) return;
+    const minutes = Number(sharePick.duration);
+    if (!Number.isFinite(minutes) || minutes < 1 || minutes > 300) {
+      setError('İmtahanın müddətini dəqiqə ilə yazın. 1 ilə 300 arası.');
+      return;
+    }
     const level = sharePick.level;
     setSharePick(null);
-    share(pack, level === 'public' ? 'public' : 'private');
+    share(pack, level === 'public' ? 'public' : 'private', minutes);
   };
 
   const quizTotal = quizCount * perPaper;
@@ -717,9 +727,22 @@ export default function TeacherStorage() {
                       {mixed ? null : <option value="public">Paylaşım: Açıq</option>}
                     </select>
                     {sharePick?.id === pack.id ? (
-                      <button type="button" className="an-share-go" disabled={busyId === pack.id} onClick={() => confirmShare(pack)}>
-                        {busyId === pack.id ? 'Paylaşılır...' : 'Paylaş'}
-                      </button>
+                      <>
+                        <label className="an-share-mins">
+                          Müddət (dəqiqə)
+                          <input
+                            type="number"
+                            min="1"
+                            max="300"
+                            inputMode="numeric"
+                            value={sharePick.duration}
+                            onChange={(event) => setSharePick((prev) => (prev ? { ...prev, duration: event.target.value } : prev))}
+                          />
+                        </label>
+                        <button type="button" className="an-share-go" disabled={busyId === pack.id} onClick={() => confirmShare(pack)}>
+                          {busyId === pack.id ? 'Paylaşılır...' : 'Paylaş'}
+                        </button>
+                      </>
                     ) : null}
                   </div>
                 </article>

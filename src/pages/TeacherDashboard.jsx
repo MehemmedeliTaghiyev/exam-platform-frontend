@@ -10,8 +10,8 @@ import { isWeeklyQuiz } from '../lib/examKind';
 import { errorMessage, examCanEdit, isExamDraft, isExamLive, normalizeRole, resolveExamStatus } from '../lib/utils';
 import { republicAdminExams, republicMonthLabel } from '../lib/republicExam';
 import { filterPublicExams, uniqueSubjects } from '../lib/publicExams';
-import { EXAM_CREATE_OPEN } from '../lib/driveLinks';
-import { OPEN_SYLLABUS_SUBJECT, resolvedShareVisibility, withMixedMark } from '../lib/syllabus';
+import { EXAM_CREATE_OPEN, examDriveFileId } from '../lib/driveLinks';
+import { canShareExamPublic, OPEN_SYLLABUS_SUBJECT, withMixedMark } from '../lib/syllabus';
 import { durationHint, durationMinutesForQuestionCount } from '../lib/examDuration';
 import { formatIntervalRange, MATH_CALENDAR } from '../lib/mathCalendar';
 
@@ -238,10 +238,6 @@ export default function TeacherDashboard() {
 
       const mixed = topicNames.length > 1;
       const draftTitle = mixed ? `Qarışıq · ${topicNames.join(', ')}` : topicNames[0];
-      const vis = resolvedShareVisibility(
-        { title: draftTitle, description: withMixedMark(form.description, mixed), kind: 'teacher', subjectName: subject?.name },
-        !mixed && form.visibility === 'public',
-      );
       const payload = {
         title: draftTitle,
         description: withMixedMark(form.description, mixed),
@@ -254,8 +250,8 @@ export default function TeacherDashboard() {
         endTime: end.toISOString(),
         isDraft: true,
         status: 'Draft',
-        visibility: vis,
-        isPublic: vis === 'public',
+        visibility: 'private',
+        isPublic: false,
         pdfFileUrl: undefined,
         rankingEnabled: form.rankingEnabled !== false,
         kind: 'teacher',
@@ -331,10 +327,6 @@ export default function TeacherDashboard() {
 
       const mixedTopics = topicNames.length > 1;
       const examTitle = mixedTopics ? `Qarışıq · ${topicNames.join(', ')}` : topicNames[0];
-      const vis = resolvedShareVisibility(
-        { title: examTitle, description: withMixedMark(description, mixedTopics), kind: 'teacher', subjectName: subject?.name },
-        !mixedTopics && visibility === 'public',
-      );
       const payload = {
         title: examTitle,
         description: withMixedMark(description, mixedTopics),
@@ -347,8 +339,8 @@ export default function TeacherDashboard() {
         endTime: end.toISOString(),
         isDraft: true,
         status: 'Draft',
-        visibility: vis,
-        isPublic: vis === 'public',
+        visibility: 'private',
+        isPublic: false,
         pdfFileUrl: undefined,
         rankingEnabled,
         kind: 'teacher',
@@ -392,6 +384,38 @@ export default function TeacherDashboard() {
       });
     } catch {
       /* local toggle already saved */
+    }
+  };
+
+  const handleShare = async (exam, visibility) => {
+    if (!examDriveFileId(exam)) {
+      setNotice('PDF əlavə olunmadan imtahan paylaşılmır.');
+      return;
+    }
+    const vis = visibility === 'public' && canShareExamPublic(exam) ? 'public' : 'private';
+    if (visibility === 'public' && vis !== 'public') {
+      setNotice('Qarışıq sınaq yalnız öz tələbələrinizlə paylaşılır.');
+      return;
+    }
+    try {
+      const start = exam.startTime || new Date().toISOString();
+      const duration = exam.durationMinutes || 45;
+      const end = exam.endTime || new Date(new Date(start).getTime() + duration * 60 * 1000).toISOString();
+      const status = new Date(start).getTime() > Date.now() ? 'Scheduled' : 'Live';
+      await updateExam(exam.id, {
+        ...exam,
+        startTime: start,
+        endTime: end,
+        durationMinutes: duration,
+        status,
+        isDraft: false,
+        visibility: vis,
+        isPublic: vis === 'public',
+      });
+      setNotice(vis === 'public' ? 'İmtahan açıq paylaşıldı.' : 'İmtahan şagirdlərinizlə paylaşıldı.');
+      await load();
+    } catch (err) {
+      setNotice(errorMessage(err, 'İmtahan paylaşılmadı.'));
     }
   };
 
@@ -648,6 +672,7 @@ export default function TeacherDashboard() {
                 }
                 onStats={() => navigate(exam.source === 'republic' ? `/admin/exams/${exam.id}` : `/teacher/exams/${exam.id}/stats`)}
                 onDelete={exam.source === 'republic' ? undefined : handleDelete}
+                onShare={exam.source === 'republic' ? undefined : handleShare}
                 onToggleRanking={exam.source === 'republic' ? undefined : handleToggleRanking}
               />
             ))}

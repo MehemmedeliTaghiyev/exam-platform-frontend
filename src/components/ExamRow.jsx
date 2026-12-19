@@ -2,12 +2,13 @@ import { useContext, useEffect, useState } from 'react';
 import { BarChart3, Bookmark, Check, MoreVertical, Trash2 } from 'lucide-react';
 import { AuthContext } from '../context/AuthContext';
 import { ConfirmDialog } from './ui';
-import { displayExamDescription } from '../lib/driveLinks';
+import { displayExamDescription, examDriveFileId } from '../lib/driveLinks';
 import { examVisibility } from '../lib/examVisibility';
 import { localDb } from '../lib/localDb';
 import { examSubject } from '../lib/publicExams';
 import { examRankingEnabled, isRepublicExam, isWeeklyQuiz, setExamRankingEnabled } from '../lib/examKind';
-import { isExamLive, resolveExamStatus, studentResultsReady } from '../lib/utils';
+import { isExamLive, parseExamDate, resolveExamStatus, studentResultsReady } from '../lib/utils';
+import { canShareExamPublic } from '../lib/syllabus';
 import { readExamOutcome } from '../lib/examOutcomes';
 import { isNewExam, markExamSeen } from '../lib/examFresh';
 
@@ -16,8 +17,24 @@ export function examRowTitle(exam) {
   const title = String(exam?.title || exam?.Title || '')
     .replace(/VIS:(public|private)\s*/gi, '')
     .replace(/DRVFILE:\S+\s*/gi, '')
+    .replace(/\[\[DIFF_FALLBACK:[^\]]*\]\]/g, '')
     .trim();
-  return note || title || 'İmtahan';
+  return title || note || 'İmtahan';
+}
+
+export function examRowTopic(exam) {
+  const note = displayExamDescription(exam).split('\n').map((line) => line.trim()).filter(Boolean)[0] || '';
+  const title = examRowTitle(exam);
+  if (note) return note;
+  if (title && title !== 'İmtahan') return title;
+  return examSubject(exam);
+}
+
+function formatExamWhen(value) {
+  const date = parseExamDate(value);
+  if (!date) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 function ActionSheet({ open, title, onClose, children }) {
@@ -37,7 +54,7 @@ function ActionSheet({ open, title, onClose, children }) {
   );
 }
 
-export default function ExamRow({ exam, onOpen, onDelete, onStats, mine, onToggleRanking, paper = false }) {
+export default function ExamRow({ exam, onOpen, onDelete, onStats, onShare, mine, onToggleRanking, paper = false }) {
   const { user } = useContext(AuthContext);
   const canSave = Boolean(user?.id) && (user?.role === 'Student' || user?.practiceRole === 'Student');
   const [saved, setSaved] = useState(() => localDb.isExamSaved(user?.id, exam?.id));
@@ -52,6 +69,19 @@ export default function ExamRow({ exam, onOpen, onDelete, onStats, mine, onToggl
   const taken = exam.submissionsCount ?? exam.SubmissionsCount ?? 0;
   const teacher = user?.role === 'Teacher' || user?.role === 'Admin';
   const title = examRowTitle(exam);
+  const topic = examRowTopic(exam);
+  const started = formatExamWhen(exam.startTime || exam.StartTime);
+  const ends = formatExamWhen(exam.endTime || exam.EndTime);
+  const finished = status === 'Finished';
+  const draft = status === 'Draft';
+  const sideNote = draft
+    ? 'Qaralama'
+    : finished
+      ? ''
+      : ends
+        ? `(İmtahan ${ends}-də bitəcək)`
+        : '';
+  const hasPdf = Boolean(examDriveFileId(exam));
   const publicExam = examVisibility(exam) === 'public';
   const badge = weekly
     ? 'Həftəlik quiz'
@@ -149,24 +179,61 @@ export default function ExamRow({ exam, onOpen, onDelete, onStats, mine, onToggl
         <button type="button" onClick={onOpen} disabled={!onOpen} className="mt-3 w-full text-left disabled:opacity-60">
           <span className="block text-[17px] font-black leading-snug">{title}</span>
         </button>
+        <p className={`mt-1 text-sm font-semibold ${paper ? 'text-[#5f5f5f]' : 'text-white/55'}`}>Mövzu: {topic}</p>
+        <p className={`mt-1 text-sm font-semibold ${paper ? 'text-[#5f5f5f]' : 'text-white/55'}`}>Başlama: {started || '—'}</p>
         <div className="mt-2 flex items-end justify-between gap-3">
           <p className={`min-w-0 text-sm font-semibold ${paper ? 'text-[#5f5f5f]' : 'text-white/45'}`}>{meta || examSubject(exam)}</p>
-          <button
-            type="button"
-            onClick={openStats}
-            className={`shrink-0 text-sm font-extrabold ${paper ? 'text-[#a51c30]' : 'text-[#9d8cff]'}`}
-          >
-            Statistika →
-          </button>
+          {finished ? (
+            <button
+              type="button"
+              onClick={openStats}
+              className={`shrink-0 text-sm font-extrabold ${paper ? 'text-[#a51c30]' : 'text-[#9d8cff]'}`}
+            >
+              Statistika →
+            </button>
+          ) : (
+            <p className={`shrink-0 text-right text-sm font-extrabold ${paper ? 'text-[#5f5f5f]' : 'text-white/70'}`}>{sideNote}</p>
+          )}
         </div>
         <ActionSheet open={menu} title={title} onClose={() => setMenu(false)}>
-          <button
-            type="button"
-            onClick={openStats}
-            className="flex min-h-14 w-full items-center gap-3 border-b border-white/[0.06] text-left text-[17px] font-extrabold"
-          >
-            <BarChart3 size={18} /> Statistika
-          </button>
+          {finished ? (
+            <button
+              type="button"
+              onClick={openStats}
+              className="flex min-h-14 w-full items-center gap-3 border-b border-white/[0.06] text-left text-[17px] font-extrabold"
+            >
+              <BarChart3 size={18} /> Statistika
+            </button>
+          ) : null}
+          {draft && onShare ? (
+            <>
+              <button
+                type="button"
+                disabled={!hasPdf}
+                onClick={() => {
+                  setMenu(false);
+                  onShare(exam, 'private');
+                }}
+                className="flex min-h-14 w-full items-center gap-3 border-b border-white/[0.06] text-left text-[17px] font-extrabold disabled:opacity-40"
+              >
+                Şagirdlərlə paylaş
+              </button>
+              {canShareExamPublic(exam) ? (
+                <button
+                  type="button"
+                  disabled={!hasPdf}
+                  onClick={() => {
+                    setMenu(false);
+                    onShare(exam, 'public');
+                  }}
+                  className="flex min-h-14 w-full items-center gap-3 border-b border-white/[0.06] text-left text-[17px] font-extrabold disabled:opacity-40"
+                >
+                  Açıq paylaş
+                </button>
+              ) : null}
+              {!hasPdf ? <p className="py-3 text-sm font-semibold text-white/55">PDF əlavə olunmadan imtahan paylaşılmır.</p> : null}
+            </>
+          ) : null}
           {onDelete ? (
             <button
               type="button"

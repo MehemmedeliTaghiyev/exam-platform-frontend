@@ -144,6 +144,46 @@ function examBlob(exam) {
   return normalize(`${title} ${desc} ${exam?.subjectName || exam?.subject || ''}`);
 }
 
+const MATH_CHAPTER_SECTION = {
+  'Həqiqi ədədlər': 'Natural ədədlər və bölünmə',
+  'Kompleks ədədlər': 'Natural ədədlər və bölünmə',
+  'Nisbət. Tənasüb. Faiz': 'Kəsrlər və faiz',
+  'Rasional ifadələr': 'Kəsrlər və faiz',
+  'n-ci dərəcədən kök. İrrasional ifadələr. Üstlü qüvvət': 'Funksiyalar',
+  'Ölçmə. Statistika. Çoxluqlar. Birləşmələr və ehtimal': 'Ehtimal və statistika',
+  'Birdəyişənli tənliklər və məsələ həlli': 'Tənliklər',
+  'Tənliklər sistemi və məsələ həlli': 'Tənliklər',
+  'Bərabərsizliklər': 'Bərabərsizliklər',
+  'Ədədi ardıcıllıqlar. Silsilələr': 'Ardıcıllıqlar və silsilə',
+  'Funksiyalar və qrafiklər': 'Funksiyalar',
+  'Triqonometrik funksiyalar. Triqonometrik tənliklər': 'Triqonometriya',
+  'Üstlü və loqarifmik funksiyalar': 'Funksiyalar',
+  'Üstlü və loqarifmik tənliklər və bərabərsizliklər': 'Tənliklər',
+  'Sadə həndəsi fiqurlar': 'Planimetriya',
+  'Çevrə və dairə': 'Planimetriya',
+  'Üçbucaqlar': 'Planimetriya',
+  'Dördbucaqlılar və çoxbucaqlılar': 'Planimetriya',
+  'Fiqurların sahəsi': 'Planimetriya',
+  'Koordinatlar üsulu. Hərəkət. Oxşarlıq. Vektorlar': 'Planimetriya',
+  'Fəzada nöqtə, düz xətt, müstəvi': 'Stereometriya',
+  'Çoxüzlülər, onların səthi və həcmi': 'Stereometriya',
+  'Fırlanma fiqurları, onların səthi və həcmi': 'Stereometriya',
+  'Törəmə və onun tətbiqləri': 'Törəmə',
+  'Ardıcıllığın və funksiyanın limiti': 'Törəmə',
+  'İbtidai funksiya və inteqral': 'İntegral',
+};
+
+function examMatchesSyllabusTopic(exam, topic) {
+  const matched = examSyllabusTopics(exam);
+  if (matched.some((row) => row.id === topic.id || normalize(row.title) === normalize(topic.title))) return true;
+  if (isMixedMarked(exam) && matched.length === 0 && examSubjectName(exam) === topic.subject) return true;
+  if (topic.subject !== OPEN_SYLLABUS_SUBJECT) return false;
+  const blob = examBlob(exam);
+  return Object.entries(MATH_CHAPTER_SECTION).some(([chapter, section]) => (
+    section === topic.title && blob.includes(normalize(chapter))
+  ));
+}
+
 export function isMixedExamKind(kind) {
   return /blok|burax[ıi]l[ıi][sş]/i.test(String(kind || ''));
 }
@@ -268,9 +308,7 @@ export function syllabusExamsForTopic(exams, topic, user) {
     if (user && !studentCanSeeExam(user, exam)) return false;
     const subject = examSubjectName(exam);
     if (subject && subject !== topic.subject) return false;
-    const matched = examSyllabusTopics(exam);
-    if (matched.some((row) => row.id === topic.id)) return true;
-    if (isMixedMarked(exam) && matched.length === 0 && (!subject || subject === topic.subject)) return true;
+    if (examMatchesSyllabusTopic(exam, topic)) return true;
     return false;
   });
 }
@@ -280,9 +318,7 @@ export function teacherSyllabusState(exams, subject) {
   const published = (exams || []).filter((exam) => String(exam?.status || '').toLowerCase() !== 'draft');
   const rows = topics.map((topic) => {
     const list = published.filter((exam) => {
-      const matched = examSyllabusTopics(exam);
-      if (matched.some((row) => row.id === topic.id)) return true;
-      return isMixedMarked(exam) && matched.length === 0 && examSubjectName(exam) === subject;
+      return examMatchesSyllabusTopic(exam, topic);
     });
     const latest = list
       .slice()

@@ -138,6 +138,7 @@ export function displayExamDescription(exam) {
     .replace(/DRVFILE:\S+\s*/gi, '')
     .replace(/\[\[WEAK:[^\]]*\]\]/g, '')
     .replace(/\[\[STORAGE:[^\]]*\]\]/g, '')
+    .replace(/\[\[DIFF_FALLBACK:[^\]]*\]\]/g, '')
     .replace(/\[\[MIXED\]\]/g, '')
     .trim();
 }

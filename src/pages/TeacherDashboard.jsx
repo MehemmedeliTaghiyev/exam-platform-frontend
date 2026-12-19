@@ -95,7 +95,9 @@ export default function TeacherDashboard() {
   const [pickDate, setPickDate] = useState('');
   const [fen, setFen] = useState('all');
   const [monthFilter, setMonthFilter] = useState('all');
+  const [menuOpen, setMenuOpen] = useState('');
   const dateRef = useRef(null);
+  const filterRef = useRef(null);
 
   formRef.current = {
     title,
@@ -465,6 +467,15 @@ export default function TeacherDashboard() {
     window.setTimeout(() => dateRef.current?.showPicker?.() || dateRef.current?.click(), 80);
   };
 
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const close = (event) => {
+      if (!filterRef.current?.contains(event.target)) setMenuOpen('');
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [menuOpen]);
+
   return (
     <AppShell
       tone="paper"
@@ -503,51 +514,61 @@ export default function TeacherDashboard() {
             </button>
           ))}
         </div>
-        <div className="td-filters">
+        <div className="td-filters" ref={filterRef}>
           {isAdmin ? (
-            <label className="td-sel">
-              <select
-                aria-label="Ay"
-                value={monthFilter}
-                onChange={(event) => setMonthFilter(event.target.value)}
-              >
-                <option value="all">Bütün aylar</option>
-                {monthKeys.map((key) => (
-                  <option key={key} value={key}>{republicMonthLabel(key)}</option>
-                ))}
-              </select>
-              <span>
+            <div className="td-sel">
+              <button type="button" className="td-sel-btn" aria-expanded={menuOpen === 'month'} onClick={() => setMenuOpen((open) => (open === 'month' ? '' : 'month'))}>
                 <CalendarDays size={18} />
-                <em style={{ fontStyle: 'normal' }}>{monthLabel}</em>
+                <em>{monthLabel}</em>
                 <ChevronDown size={16} />
-              </span>
-            </label>
+              </button>
+              {menuOpen === 'month' ? (
+                <ul className="td-menu">
+                  <li>
+                    <button type="button" className={monthFilter === 'all' ? 'on' : ''} onClick={() => { setMonthFilter('all'); setMenuOpen(''); }}>Bütün aylar</button>
+                  </li>
+                  {monthKeys.map((key) => (
+                    <li key={key}>
+                      <button type="button" className={monthFilter === key ? 'on' : ''} onClick={() => { setMonthFilter(key); setMenuOpen(''); }}>{republicMonthLabel(key)}</button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
           ) : (
             <>
-              <label className="td-sel">
-                <select
-                  aria-label="Gün"
-                  value={dateMode === 'pick' ? 'pick' : dateMode}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    if (value === 'pick') {
-                      openDatePicker();
-                      return;
-                    }
-                    setDay(value);
-                  }}
-                >
-                  <option value="all">Bütün günlər</option>
-                  <option value="today">Bu gün</option>
-                  <option value="yesterday">Dünən</option>
-                  <option value="pick">{pickDate ? shortDay(pickDate) : 'Tarix seç'}</option>
-                </select>
-                <span>
+              <div className="td-sel">
+                <button type="button" className="td-sel-btn" aria-expanded={menuOpen === 'day'} onClick={() => setMenuOpen((open) => (open === 'day' ? '' : 'day'))}>
                   <CalendarDays size={18} />
-                  <em style={{ fontStyle: 'normal' }}>{dateLabel}</em>
+                  <em>{dateLabel}</em>
                   <ChevronDown size={16} />
-                </span>
-              </label>
+                </button>
+                {menuOpen === 'day' ? (
+                  <ul className="td-menu">
+                    {[
+                      ['all', 'Bütün günlər'],
+                      ['today', 'Bu gün'],
+                      ['yesterday', 'Dünən'],
+                    ].map(([value, label]) => (
+                      <li key={value}>
+                        <button type="button" className={dateMode === value && !pickDate ? 'on' : ''} onClick={() => { setDay(value); setMenuOpen(''); }}>{label}</button>
+                      </li>
+                    ))}
+                    <li>
+                      <button
+                        type="button"
+                        className={pickDate ? 'on' : ''}
+                        onClick={() => {
+                          setMenuOpen('');
+                          openDatePicker();
+                        }}
+                      >
+                        {pickDate ? shortDay(pickDate) : 'Tarix seç'}
+                      </button>
+                    </li>
+                  </ul>
+                ) : null}
+              </div>
               <input
                 ref={dateRef}
                 type="date"
@@ -562,19 +583,25 @@ export default function TeacherDashboard() {
                 className="sr-only"
               />
               {fenNames.length ? (
-                <label className="td-sel">
-                  <select aria-label="Fənn" value={fen} onChange={(event) => setFen(event.target.value)}>
-                    <option value="all">Bütün fənlər</option>
-                    {fenNames.map((name) => (
-                      <option key={name} value={name}>{name}</option>
-                    ))}
-                  </select>
-                  <span>
+                <div className="td-sel">
+                  <button type="button" className="td-sel-btn" aria-expanded={menuOpen === 'fen'} onClick={() => setMenuOpen((open) => (open === 'fen' ? '' : 'fen'))}>
                     <BookOpen size={18} />
-                    <em style={{ fontStyle: 'normal' }}>{fenLabel}</em>
+                    <em>{fenLabel}</em>
                     <ChevronDown size={16} />
-                  </span>
-                </label>
+                  </button>
+                  {menuOpen === 'fen' ? (
+                    <ul className="td-menu">
+                      <li>
+                        <button type="button" className={fen === 'all' ? 'on' : ''} onClick={() => { setFen('all'); setMenuOpen(''); }}>Bütün fənlər</button>
+                      </li>
+                      {fenNames.map((name) => (
+                        <li key={name}>
+                          <button type="button" className={fen === name ? 'on' : ''} onClick={() => { setFen(name); setMenuOpen(''); }}>{name}</button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
               ) : null}
             </>
           )}

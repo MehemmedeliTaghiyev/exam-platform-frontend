@@ -1,41 +1,47 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, Check, Clock, Flame, Trophy, X } from 'lucide-react';
 import AppShell from '../components/AppShell';
-import StreakFlame from '../components/StreakFlame';
 import LatexText from '../components/LatexText';
-import { Button } from '../components/ui';
 import { AuthContext } from '../context/AuthContext';
-import { useLocale } from '../context/LocaleContext';
-import { formatHms } from '../lib/utils';
 import {
-  dailyKey,
-  dailyLabel,
   dailyMine,
-  dailyTopBoard,
-  dailyDoneDays,
+  dailyRanking,
   dailyStreak,
-  flameDying,
-  flamePeak,
-  formatCountdown,
-  msUntilNextDaily,
   submitDailyRemote,
   syncDailyBoard,
   todaysQuestion,
 } from '../lib/dailyChallenge';
+import { republicMonthTitle } from '../lib/republicExam';
+
+const MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'İyun', 'İyul', 'Avqust', 'Sentyabr', 'Oktyabr', 'Noyabr', 'Dekabr'];
+
+function dayTitle(date = new Date()) {
+  return `${date.getDate()} ${MONTHS[date.getMonth()]}`;
+}
+
+function mmss(seconds) {
+  const total = Math.max(0, Math.floor(Number(seconds) || 0));
+  const m = String(Math.floor(total / 60)).padStart(2, '0');
+  const s = String(total % 60).padStart(2, '0');
+  return `${m}:${s}`;
+}
 
 export default function DailyChallenge() {
   const { user } = useContext(AuthContext);
-  const { t } = useLocale();
   const question = useMemo(() => todaysQuestion(), []);
   const [mine, setMine] = useState(() => dailyMine(user?.id, question.day));
   const [pick, setPick] = useState(mine?.optionIndex ?? null);
   const [now, setNow] = useState(() => Date.now());
   const [boardTick, setBoardTick] = useState(0);
-  const started = useRef(new Date().toISOString());
+  const [busy, setBusy] = useState(false);
+  const started = useRef(Date.now());
 
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    if (mine) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(timer);
-  }, []);
+  }, [mine]);
 
   useEffect(() => {
     let live = true;
@@ -53,104 +59,114 @@ export default function DailyChallenge() {
     };
   }, [user?.id, question.day]);
 
-  const { board, top, you } = useMemo(() => dailyTopBoard(user, question.day, 5), [user, question.day, mine, boardTick]);
-  const days = dailyDoneDays(user?.id);
+  const board = useMemo(() => dailyRanking(user, question.day), [user, question.day, mine, boardTick]);
   const streak = dailyStreak(user?.id);
-  const dying = flameDying(days, new Date(now));
-  const peak = flamePeak(days);
-  const left = formatCountdown(msUntilNextDaily(new Date(now)));
+  const elapsed = mine
+    ? Number(mine.durationSeconds) || 0
+    : Math.max(0, Math.floor((now - started.current) / 1000));
+  const monthEnd = new Date();
+  monthEnd.setMonth(monthEnd.getMonth() + 1, 1);
+  monthEnd.setHours(0, 0, 0, 0);
+  const leftMs = Math.max(0, monthEnd.getTime() - Date.now());
+  const leftDays = Math.floor(leftMs / 86400000);
+  const leftHours = Math.floor((leftMs % 86400000) / 3600000);
+  const correctIndex = Number(question.correct);
+  const letters = 'ABCDEF';
 
   const send = async () => {
-    if (pick == null || mine) return;
-    const row = await submitDailyRemote(user, pick, { startedAt: started.current, day: question.day });
-    setMine(row);
-    setBoardTick((n) => n + 1);
+    if (pick == null || mine || busy) return;
+    setBusy(true);
+    try {
+      const row = await submitDailyRemote(user, pick, {
+        startedAt: new Date(started.current).toISOString(),
+        day: question.day,
+      });
+      setMine(row);
+      setBoardTick((n) => n + 1);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
-    <AppShell title="">
-      <div className="mx-auto max-w-xl space-y-4">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-extrabold text-[var(--muted)]">{dailyLabel()} · {t('daily.badge')}</p>
-            <h1 className="mt-1 text-3xl font-black tracking-tight">{t('daily.title')}</h1>
-          </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--card)] px-3 py-1.5 text-sm font-black ring-1 ring-[var(--line)]">
-            <StreakFlame streak={peak || streak} dying={dying} size={20} /> {streak}
-          </span>
-        </div>
+    <AppShell tone="paper" title="Günün sınağı">
+      <Link className="sy-rb" to="/student/republic">
+        <span className="ic"><Trophy size={22} /></span>
+        <span>
+          <b>{republicMonthTitle()}</b>
+          <small>Bağlanır: {leftDays}g {leftHours}s</small>
+        </span>
+        <span className="go">Aç</span>
+      </Link>
 
-        <section className="card-vector rounded-[24px] bg-[var(--card)] p-4 ring-1 ring-[var(--line)]">
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-sm font-extrabold text-[var(--muted)]">{question.subject}</p>
-            {mine ? (
-              <span className="text-xs font-extrabold text-[#22c55e]">{t('daily.answered')}</span>
-            ) : null}
+      <Link className="dq-back" to="/student">
+        <ArrowLeft size={18} /> Ev
+      </Link>
+
+      <div className="dq-cols">
+        <section className="dq-card" aria-labelledby="dq-title">
+          <div className="dq-head">
+            <span className="dq-eb" id="dq-title">{dayTitle()} · Günün sualı</span>
+            <div className="dq-pills">
+              <span className="dq-pill" title="Cavab vaxtı"><Clock size={18} /> {mmss(elapsed)}</span>
+              <span className="dq-pill fire" title="Günlük seriya"><Flame size={18} /> {streak}</span>
+            </div>
           </div>
-          <div className="mt-3 text-lg font-extrabold leading-snug">
-            <LatexText text={question.text} />
+          <p className="dq-subj">{question.subject}</p>
+          <div className="dq-q"><LatexText text={question.text} /></div>
+          <div className={`dq-ops${mine ? ' done' : ''}`} role="radiogroup" aria-label="Cavab variantları">
+            {question.options.map((opt, index) => {
+              const selected = pick === index;
+              const good = Boolean(mine) && index === correctIndex;
+              const bad = Boolean(mine) && selected && index !== correctIndex;
+              return (
+                <label key={`${question.id}-${index}`} className={`dq-op${selected && !mine ? ' sel' : ''}${good ? ' good' : ''}${bad ? ' bad' : ''}`}>
+                  <input
+                    type="radio"
+                    name="daily-opt"
+                    value={index}
+                    checked={selected}
+                    disabled={Boolean(mine)}
+                    onChange={() => setPick(index)}
+                  />
+                  <span className="l">{letters[index]}</span>
+                  <LatexText text={opt} />
+                </label>
+              );
+            })}
           </div>
           {mine ? (
-            <p className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-[#22c55e]/12 px-4 py-3 text-sm font-extrabold text-[#22c55e] ring-1 ring-[#22c55e]/30">
-              <span>✓ {t('daily.yourAnswer')}: <LatexText text={question.options[mine.optionIndex]} /></span>
-              <span className="tabular-nums text-[var(--text)]">{formatHms(mine.durationSeconds)}</span>
+            <p className={`dq-res ${mine.correct ? 'ok' : 'no'}`} role="status">
+              {mine.correct
+                ? 'Düzgün cavab! Seriyan davam edir.'
+                : <>Səhv cavab. Düzgün cavab: {letters[correctIndex]}) <LatexText text={question.options[correctIndex]} /></>}
             </p>
-          ) : (
-            <div className="mt-4 space-y-2">
-              {question.options.map((opt, index) => (
-                <button
-                  key={opt}
-                  type="button"
-                  onClick={() => setPick(index)}
-                  className={`quiz-opt ${pick === index ? 'quiz-opt-on' : ''}`}
-                >
-                  <span className="quiz-letter">{String.fromCharCode(65 + index)}</span>
-                  <LatexText className="min-w-0 flex-1 text-left" text={opt} />
-                </button>
-              ))}
-              <Button className="mt-2 w-full" disabled={pick == null} onClick={send}>
-                {t('daily.submit')}
-              </Button>
-            </div>
-          )}
+          ) : null}
+          <button type="button" className="dq-send" disabled={pick == null || Boolean(mine) || busy} onClick={send}>
+            {mine ? 'Cavab verildi' : 'Cavabı göndər'}
+          </button>
         </section>
 
-        <section>
-          <div className="mb-3 flex items-end justify-between gap-3">
+        <section className="dq-card" aria-labelledby="dq-rank">
+          <div className="dq-rankh">
             <div>
-              <h2 className="text-lg font-black">{t('daily.ranking')}</h2>
-              <p className="text-xs font-semibold text-[var(--muted)]">{t('daily.rule')}</p>
+              <h2 id="dq-rank">Günün reytinqi</h2>
+              <p>Əvvəlcə düzgün cavab, sonra ən qısa vaxt</p>
             </div>
-            <p className="text-xs font-bold text-[var(--muted)]">{board.length} {t('daily.people')}</p>
+            <span>{board.length} iştirakçı</span>
           </div>
-          <div className="space-y-2">
-            {top.map((row) => (
-              <div key={row.id} className="card-vector flex items-center gap-3 rounded-2xl bg-[var(--card)] px-4 py-3 ring-1 ring-[var(--line)]">
-                <span className="w-6 text-sm font-black text-[var(--muted)]">{row.rank}</span>
-                <span className="min-w-0 flex-1 truncate font-extrabold">{row.name}</span>
-                <span className="text-[#22c55e]">✓</span>
-                <span className="w-12 text-right text-sm font-black tabular-nums">{formatHms(row.durationSeconds).slice(-5)}</span>
-              </div>
+          <ol className="dq-lb">
+            {board.map((row, index) => (
+              <li key={row.id || `${row.userId}-${index}`} className={row.you ? 'me' : ''}>
+                <span className={`rk${index < 3 ? ` p${index + 1}` : ''}`}>{row.rank || index + 1}</span>
+                <span className="nm">{row.you ? 'Sən' : row.name}</span>
+                {row.correct ? <Check className="ok" size={18} /> : <X className="no" size={18} />}
+                <span className="t">{mmss(row.durationSeconds)}</span>
+              </li>
             ))}
-            {you && you.rank > 5 ? (
-              <>
-                <p className="px-2 text-center text-[var(--muted)]">···</p>
-                <div className="rank-you flex items-center gap-3 rounded-2xl px-4 py-3">
-                  <span className="w-8 text-sm font-black text-[var(--accent)]">{you.rank}</span>
-                  <span className="min-w-0 flex-1 truncate font-extrabold">{t('result.you')}</span>
-                  <span className={you.correct ? 'text-[#22c55e]' : 'text-[#ef4444]'}>{you.correct ? '✓' : '✕'}</span>
-                  <span className="w-12 text-right text-sm font-black tabular-nums">{formatHms(you.durationSeconds).slice(-5)}</span>
-                </div>
-              </>
-            ) : null}
-          </div>
+          </ol>
+          {!board.length ? <p className="dq-empty">Hələ cavab yoxdur.</p> : null}
         </section>
-
-        {mine ? (
-          <p className="pb-4 text-center text-sm font-semibold text-[var(--muted)]">
-            {t('daily.nextIn', { time: left })}
-          </p>
-        ) : null}
       </div>
     </AppShell>
   );

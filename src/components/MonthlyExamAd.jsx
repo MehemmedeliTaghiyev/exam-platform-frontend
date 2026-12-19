@@ -23,6 +23,7 @@ export default function MonthlyExamAd({ compact = false }) {
     || path.startsWith('/student/notifications')
     || path.startsWith('/student/syllabus')
     || path.startsWith('/student/public')
+    || path.startsWith('/student/daily')
     || path.startsWith('/student/republic')
     || path.startsWith('/student/account')
     || path.startsWith('/teacher')

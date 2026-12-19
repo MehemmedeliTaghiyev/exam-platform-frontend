@@ -64,8 +64,10 @@ export function dailyKey(date = new Date()) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+const MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'İyun', 'İyul', 'Avqust', 'Sentyabr', 'Oktyabr', 'Noyabr', 'Dekabr'];
+
 export function dailyLabel(date = new Date()) {
-  return `${date.getDate()} ${date.toLocaleDateString('az-Latn-AZ', { month: 'long' })}`;
+  return `${date.getDate()} ${MONTHS[date.getMonth()]}`;
 }
 
 function hashDay(key) {

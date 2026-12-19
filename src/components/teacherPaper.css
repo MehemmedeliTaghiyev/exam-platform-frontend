@@ -3593,3 +3593,50 @@ form.cb-form { display: grid; gap: 14px; }
 .sc-set { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 10px; padding: 12px 0; border: 0; border-top: 1.5px solid #f4f4f4; background: none; color: #111; font: inherit; font-weight: 700; text-align: left; text-decoration: none; cursor: pointer; }
 .sc-set span { flex: 1; }
 .sc-set.bad { color: #a51c30; }
+
+.dq-back { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px 0 12px; margin-bottom: 16px; border-radius: 999px; background: #f4f4f4; color: #111; font-weight: 600; }
+.dq-back:hover { background: #111; color: #fff; }
+.dq-cols { display: grid; grid-template-columns: 1.35fr 1fr; gap: 20px; align-items: start; }
+.dq-card { padding: 28px; border: 1.5px solid #e4e4e4; border-radius: 26px; background: #fff; color: #111; }
+.dq-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 6px; }
+.dq-eb { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: #a51c30; }
+.dq-pills { display: flex; gap: 8px; align-items: center; }
+.dq-pill { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px; border-radius: 999px; background: #f4f4f4; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dq-pill.fire svg { color: #a51c30; }
+.dq-subj { margin: 14px 0 6px; color: #5f5f5f; font-weight: 700; font-size: 15px; }
+.dq-q { margin: 0 0 20px; font-size: clamp(22px, 2.4vw, 30px); font-weight: 800; letter-spacing: -.02em; line-height: 1.3; }
+.dq-ops { display: grid; gap: 10px; }
+.dq-op { position: relative; display: flex; align-items: center; gap: 16px; padding: 16px 18px; border: 1.5px solid #e4e4e4; border-radius: 18px; font-size: 20px; font-weight: 600; cursor: pointer; }
+.dq-op input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.dq-op .l { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 50%; background: #f4f4f4; font-weight: 800; font-size: 15px; }
+.dq-op:hover { border-color: #111; }
+.dq-op.sel { border-color: #111; background: #fafafa; }
+.dq-op.sel .l { background: #111; color: #fff; }
+.dq-op.good { border-color: #1f8a4c; background: #eaf6ef; }
+.dq-op.good .l { background: #1f8a4c; color: #fff; }
+.dq-op.bad { border-color: #a51c30; background: #fdf3f5; }
+.dq-op.bad .l { background: #a51c30; color: #fff; }
+.dq-ops.done .dq-op { cursor: default; pointer-events: none; }
+.dq-ops.done .dq-op:not(.good):not(.bad) { opacity: .55; }
+.dq-send { display: flex; align-items: center; justify-content: center; width: 100%; height: 56px; margin-top: 20px; border: 0; border-radius: 999px; background: #a51c30; color: #fff; font-weight: 700; font-size: 17px; cursor: pointer; }
+.dq-send:hover:not(:disabled) { background: #861627; }
+.dq-send:disabled { background: #dcdcdc; color: #8a8a8a; cursor: not-allowed; }
+.dq-res { margin: 18px 0 0; padding: 16px 18px; border-radius: 16px; font-weight: 700; font-size: 17px; line-height: 1.45; }
+.dq-res.ok { background: #eaf6ef; color: #176b3a; }
+.dq-res.no { background: #fdf3f5; color: #861627; }
+.dq-rankh { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+.dq-rankh h2 { margin: 0 0 4px; font-size: 24px; font-weight: 800; letter-spacing: -.02em; }
+.dq-rankh p, .dq-rankh span, .dq-empty { margin: 0; color: #5f5f5f; font-size: 15px; font-weight: 700; }
+.dq-lb { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.dq-lb li { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 16px; background: #f4f4f4; }
+.dq-lb li.me { background: #fdf3f5; box-shadow: inset 0 0 0 1.5px #a51c30; }
+.dq-lb .rk { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; background: #fff; font-weight: 800; font-size: 15px; }
+.dq-lb .rk.p1 { background: #a51c30; color: #fff; }
+.dq-lb .rk.p2 { background: #111; color: #fff; }
+.dq-lb .rk.p3 { background: #777; color: #fff; }
+.dq-lb .nm { flex: 1; font-weight: 700; font-size: 17px; }
+.dq-lb .ok { color: #1f8a4c; }
+.dq-lb .no { color: #a51c30; }
+.dq-lb .t { font-weight: 800; font-variant-numeric: tabular-nums; min-width: 52px; text-align: right; }
+@media (max-width: 1100px) { .dq-cols { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .dq-card { padding: 20px; } .dq-op { font-size: 18px; padding: 14px; } }

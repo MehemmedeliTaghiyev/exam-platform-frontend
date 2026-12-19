@@ -1,22 +1,24 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Bookmark, CalendarDays, ChevronDown, Search } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Bookmark, CalendarDays, Trophy, X } from 'lucide-react';
 import AppShell from '../components/AppShell';
 import Header from '../components/home/Header';
 import '../components/home/home.css';
 import { Button, Skeleton } from '../components/ui';
-import { AuthContext } from '../context/AuthContext';
 import ExamCard from '../components/ExamCard';
+import { AuthContext } from '../context/AuthContext';
 import { fetchAllPublicExams, fetchListedExamsForTeacher, fetchOwnProfile, fetchStudentHistory } from '../lib/examApi';
 import { studentSubscriptions } from '../lib/groupSubscriptions';
 import { studentCanSeeExam } from '../lib/syllabus';
 import { isPublicGroupCode, isPublicGroupName } from '../lib/publicGroup';
+import { examVisibility } from '../lib/examVisibility';
+import { canEnterExam } from '../lib/teacherAccess';
 import { localDb } from '../lib/localDb';
 import { examSortNewest } from '../lib/dailyTopicQuiz';
 import { filterPublicExams, uniqueSubjects } from '../lib/publicExams';
-import { examVisibility } from '../lib/examVisibility';
-import { canEnterExam } from '../lib/teacherAccess';
 import { isExamEnded, isExamScheduled } from '../lib/utils';
+import { republicMonthTitle } from '../lib/republicExam';
+import { isWeekendExamId, weekendExamForStudent } from '../lib/weekendWeakExam';
 
 const MONTHS = ['Yan', 'Fev', 'Mar', 'Apr', 'May', 'İyn', 'İyl', 'Avq', 'Sen', 'Okt', 'Noy', 'Dek'];
 
@@ -26,18 +28,10 @@ function shortDay(iso) {
   return `${d} ${MONTHS[m - 1]}`;
 }
 
-function DayTab({ active, children, onClick }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`min-h-10 min-w-0 flex-1 truncate rounded-full px-2 text-[13px] font-extrabold ${
-        active ? 'bg-[var(--accent)] text-[#2a2208]' : 'text-[var(--muted)]'
-      }`}
-    >
-      {children}
-    </button>
-  );
+function sourceName(exam) {
+  if (exam?.weekend) return 'Zəifliklər';
+  if (examVisibility(exam) === 'public' || isPublicGroupName(exam.groupName)) return 'İctimai imtahan';
+  return exam.teacherName || exam.TeacherName || 'Müəllim';
 }
 
 export default function PublicExamZone({ embedded = false }) {
@@ -106,34 +100,55 @@ export default function PublicExamZone({ embedded = false }) {
   }, []);
 
   const student = user?.role === 'Student' || user?.practice;
+  const weekendExam = useMemo(
+    () => (student ? weekendExamForStudent(user) : null),
+    [student, user?.id, user?.practice, savedRev],
+  );
   const savedIds = useMemo(() => {
     if (!student || !user?.id) return new Set();
     return new Set(localDb.getSavedExams(user.id).map((item) => String(item.id)));
   }, [student, user?.id, savedRev]);
-  const subjects = useMemo(() => uniqueSubjects(exams), [exams]);
+  const catalog = useMemo(() => {
+    const rows = weekendExam ? [weekendExam, ...exams.filter((exam) => String(exam.id) !== String(weekendExam.id))] : exams;
+    return rows;
+  }, [exams, weekendExam]);
+  const subjects = useMemo(() => uniqueSubjects(catalog), [catalog]);
   const filtered = useMemo(() => {
     const stubs = savedOnly ? localDb.getSavedExams(user?.id) : [];
-    const seen = new Set(exams.map((exam) => String(exam.id)));
+    const seen = new Set(catalog.map((exam) => String(exam.id)));
     const merged = savedOnly
-      ? [...exams, ...stubs.filter((stub) => !seen.has(String(stub.id)))]
-      : exams;
+      ? [...catalog, ...stubs.filter((stub) => !seen.has(String(stub.id)))]
+      : catalog;
     return filterPublicExams(merged, {
       dateMode,
       pickDate,
       subject,
       savedIds: savedOnly ? savedIds : null,
-    }).sort(examSortNewest);
-  }, [exams, dateMode, pickDate, subject, savedOnly, savedIds, user?.id]);
+    }).sort((a, b) => {
+      if (a?.weekend && !b?.weekend) return -1;
+      if (!a?.weekend && b?.weekend) return 1;
+      return examSortNewest(a, b);
+    });
+  }, [catalog, dateMode, pickDate, subject, savedOnly, savedIds, user?.id]);
   const filteredOn = dateMode !== 'all' || subject !== 'all' || Boolean(pickDate) || savedOnly;
 
   const rememberExam = (exam) => {
-    if (!student || !user?.id) return;
+    if (!student || !user?.id || exam?.weekend) return;
     const owner = exam.teacherId ?? exam.TeacherId;
     if (owner) localDb.followTeacher(user.id, owner);
     if (exam?.id != null) localDb.setExamVisibility(exam.id, 'public');
   };
 
   const openExam = (exam) => {
+    if (exam?.weekend || isWeekendExamId(exam?.id)) {
+      if (exam.weekendDone) {
+        navigate(`/student/weekend/result/${encodeURIComponent(exam.weekendWeek)}`);
+        return;
+      }
+      if (!exam.weekendOpen) return;
+      navigate('/student/weekend/take');
+      return;
+    }
     if (isExamScheduled(exam)) return;
     if (!student) {
       navigate('/login');
@@ -169,37 +184,40 @@ export default function PublicExamZone({ embedded = false }) {
     setPickDate('');
   };
 
-  const emptyHint = () => {
-    if (savedOnly && savedIds.size === 0) return 'Saxlanılan imtahan yoxdur';
-    const day = dateMode === 'today' ? 'Bu gün' : dateMode === 'yesterday' ? 'Dünən' : pickDate ? shortDay(pickDate) : '';
-    const fen = subject === 'all' ? '' : subject;
-    if (savedOnly && day && fen) return `${day} ${fen} üzrə saxlanılan imtahan yoxdur`;
-    if (savedOnly && day) return `${day} saxlanılan imtahan yoxdur`;
-    if (savedOnly && fen) return `${fen} üzrə saxlanılan imtahan yoxdur`;
-    if (savedOnly) return 'Bu filtrə uyğun saxlanılan imtahan yoxdur';
-    if (day && fen) return `${day} ${fen} üzrə imtahan yoxdur`;
-    if (day) return `${day} imtahan yoxdur`;
-    if (fen) return `${fen} üzrə imtahan yoxdur`;
-    return 'Açıq imtahan yoxdur';
-  };
+  const monthEnd = new Date();
+  monthEnd.setMonth(monthEnd.getMonth() + 1, 1);
+  monthEnd.setHours(0, 0, 0, 0);
+  const leftMs = Math.max(0, monthEnd.getTime() - Date.now());
+  const leftDays = Math.floor(leftMs / 86400000);
+  const leftHours = Math.floor((leftMs % 86400000) / 3600000);
 
   const board = (
-    <div className="exam-board min-w-0 overflow-hidden">
-      <div className="card-vector rounded-[28px] bg-[var(--card)] p-3 ring-1 ring-[var(--line)]">
-        <div className="flex min-w-0 items-center gap-1 overflow-hidden rounded-[22px] bg-[var(--bg)] p-1">
-          <DayTab active={dateMode === 'all' && !pickDate} onClick={() => setDay('all')}>Hamısı</DayTab>
-          <DayTab active={dateMode === 'today'} onClick={() => setDay('today')}>Bu gün</DayTab>
-          <DayTab active={dateMode === 'yesterday'} onClick={() => setDay('yesterday')}>Dünən</DayTab>
+    <div className="sx-board">
+      {student ? (
+        <Link className="sy-rb" to="/student/republic">
+          <span className="ic"><Trophy size={22} /></span>
+          <span>
+            <b>{republicMonthTitle()}</b>
+            <small>Bağlanır: {leftDays}g {leftHours}s</small>
+          </span>
+          <span className="go">Aç</span>
+        </Link>
+      ) : null}
+
+      <section className="sx-flt" aria-label="Filtrlər">
+        <div className="sx-fr">
+          <div className="sx-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected={dateMode === 'all' && !pickDate} onClick={() => setDay('all')}>Hamısı</button>
+            <button type="button" role="tab" aria-selected={dateMode === 'today'} onClick={() => setDay('today')}>Bu gün</button>
+            <button type="button" role="tab" aria-selected={dateMode === 'yesterday'} onClick={() => setDay('yesterday')}>Dünən</button>
+          </div>
           <button
             type="button"
-            aria-label={pickDate ? shortDay(pickDate) : 'Tarix seç'}
-            title={pickDate ? shortDay(pickDate) : 'Tarix seç'}
+            className={`sx-ib${pickDate ? ' on' : ''}`}
+            aria-label="Tarix seç"
             onClick={() => dateRef.current?.showPicker?.() || dateRef.current?.click()}
-            className={`grid h-10 w-10 shrink-0 place-items-center rounded-[14px] ${
-              pickDate ? 'bg-[var(--accent)] text-[#2a2208]' : 'text-[var(--muted)]'
-            }`}
           >
-            <CalendarDays size={18} />
+            <CalendarDays size={22} />
           </button>
           <input
             ref={dateRef}
@@ -212,111 +230,89 @@ export default function PublicExamZone({ embedded = false }) {
             }}
             aria-hidden
             tabIndex={-1}
-            className="sr-only"
+            className="sx-date"
           />
         </div>
-
-        <div className="mt-2 flex items-center gap-2">
-          <label className="relative min-w-0 flex-1">
-            <select
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              className="h-12 w-full appearance-none rounded-[18px] bg-[var(--bg)] px-4 pr-10 text-[15px] font-extrabold text-[var(--text)] outline-none"
-            >
+        <div className="sx-fr">
+          <label className="sx-sel">
+            <select value={subject} onChange={(e) => setSubject(e.target.value)} aria-label="Fənn">
               <option value="all">Bütün fənlər</option>
               {subjects.map((name) => (
                 <option key={name} value={name}>{name}</option>
               ))}
             </select>
-            <span className="pointer-events-none absolute inset-y-0 right-3 grid place-items-center text-[var(--muted)]">
-              <ChevronDown size={18} />
-            </span>
           </label>
           {student ? (
             <button
               type="button"
-              aria-label="Saxlanılanlar"
+              className={`sx-ib${savedOnly ? ' on' : ''}`}
+              aria-pressed={savedOnly}
+              aria-label="Yalnız saxlananlar"
               onClick={() => setSavedOnly((on) => !on)}
-              className={`grid h-12 w-12 shrink-0 place-items-center rounded-[18px] ${
-                savedOnly ? 'bg-[var(--accent)] text-[#2a2208]' : 'bg-[var(--bg)] text-[var(--muted)]'
-              }`}
             >
-              <Bookmark size={18} fill={savedOnly ? 'currentColor' : 'none'} />
+              <Bookmark size={22} fill={savedOnly ? 'currentColor' : 'none'} />
             </button>
           ) : null}
         </div>
-
-        <div className="mt-3 flex items-center justify-between px-1 text-[13px] font-extrabold">
-          <span className="text-[var(--muted)]">{loading ? '…' : `${filtered.length} imtahan`}</span>
+        <div className="sx-meta">
+          <span>{loading ? '…' : `${filtered.length} imtahan`}</span>
+          {pickDate ? (
+            <span className="sx-chipx">
+              {shortDay(pickDate)}
+              <button type="button" aria-label="Tarixi sil" onClick={() => { setPickDate(''); setDateMode('all'); }}>
+                <X size={12} />
+              </button>
+            </span>
+          ) : null}
           {filteredOn ? (
-            <button type="button" onClick={clearFilters} className="text-[var(--accent)]">
-              Təmizlə
-            </button>
+            <button type="button" className="sx-clear" onClick={clearFilters}>Təmizlə</button>
           ) : null}
         </div>
-      </div>
+      </section>
 
-      <div className="exam-board-list mt-4">
+      <div className="sx-eg" aria-live="polite">
         {loading ? (
           <>
-            <Skeleton className="h-16 rounded-[22px]" />
-            <Skeleton className="h-16 rounded-[22px]" />
+            <Skeleton className="h-48 rounded-[24px]" />
+            <Skeleton className="h-48 rounded-[24px]" />
           </>
         ) : filtered.length ? (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {filtered.map((exam) => {
-              const attempt = history.find((row) => String(row.examId) === String(exam.id));
-              const locked = examVisibility(exam) === 'private' && !canEnterExam(user, exam);
-              const entered = Boolean(attempt?.submittedAt || attempt?.SubmittedAt);
-              return (
-                <ExamCard
-                  key={exam.id}
-                  exam={exam}
-                  teacherName={
-                    examVisibility(exam) === 'public' || isPublicGroupName(exam.groupName)
-                      ? 'İctimai imtahan'
-                      : (exam.teacherName || exam.TeacherName || 'Müəllim')
-                  }
-                  locked={locked}
-                  entered={entered}
-                  resultText={entered && attempt?.percent != null ? `${Math.round(Number(attempt.percent))}%` : ''}
-                  actionLabel={
-                    locked
-                      ? 'Yalnız öz şagirdləri'
-                      : isExamEnded(exam) || entered
-                        ? 'Nəticələrə bax'
-                        : (student ? 'İmtahana başla' : 'Daxil olub bax')
-                  }
-                  saved={savedIds.has(String(exam.id))}
-                  onToggleSave={student ? (item) => {
-                    localDb.toggleSavedExam(user.id, item);
-                    setSavedRev((n) => n + 1);
-                  } : undefined}
-                  onOpen={isExamScheduled(exam) || locked ? undefined : () => openExam(exam)}
-                />
-              );
-            })}
-          </div>
+          filtered.map((exam) => {
+            const weekend = Boolean(exam.weekend || isWeekendExamId(exam.id));
+            const attempt = history.find((row) => String(row.examId) === String(exam.id));
+            const locked = !weekend && examVisibility(exam) === 'private' && !canEnterExam(user, exam);
+            const entered = weekend ? Boolean(exam.weekendDone) : Boolean(attempt?.submittedAt || attempt?.SubmittedAt);
+            const scheduled = weekend ? !exam.weekendOpen && !exam.weekendDone : isExamScheduled(exam);
+            const actionLabel = weekend
+              ? (exam.weekendDone ? 'Nəticələrə bax' : exam.weekendOpen ? 'İmtahana başla' : 'Şənbə günü açılacaq')
+              : locked
+                ? 'Yalnız öz şagirdləri'
+                : isExamEnded(exam) || entered
+                  ? 'Nəticələrə bax'
+                  : (student ? 'İmtahana başla' : 'Daxil olub bax');
+            return (
+              <ExamCard
+                key={exam.id}
+                paper
+                exam={exam}
+                teacherName={sourceName(exam)}
+                locked={locked}
+                entered={entered}
+                resultText={entered && attempt?.percent != null ? `${Math.round(Number(attempt.percent))}%` : ''}
+                actionLabel={actionLabel}
+                saved={savedIds.has(String(exam.id))}
+                onToggleSave={student ? (item) => {
+                  localDb.toggleSavedExam(user.id, item);
+                  setSavedRev((n) => n + 1);
+                } : undefined}
+                onOpen={scheduled || locked ? undefined : () => openExam(exam)}
+              />
+            );
+          })
         ) : (
-          <div className="card-vector rounded-[24px] bg-[var(--card)] px-4 py-10 text-center ring-1 ring-[var(--line)]">
-            <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-[var(--bg)] text-[var(--muted)]">
-              <Search size={26} />
-            </span>
-            <p className="mt-5 text-[clamp(1.05rem,4.2vw,1.35rem)] font-black leading-snug">{emptyHint()}</p>
-            <p className="mt-2 text-sm font-semibold text-[var(--muted)]">
-              {savedOnly && savedIds.size === 0
-                ? 'İmtahanın yanındakı əlfəcinə basanda burada görünür.'
-                : 'Başqa gün və ya fənn seçin.'}
-            </p>
-            {filteredOn ? (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="mt-6 rounded-full bg-[var(--accent)] px-6 py-3 text-sm font-extrabold text-[#2a2208]"
-              >
-                Bütün imtahanlara bax
-              </button>
-            ) : null}
+          <div className="sx-nil">
+            <b>İmtahan tapılmadı</b>
+            Filtri dəyişin və ya başqa tarix seçin.
           </div>
         )}
       </div>
@@ -325,7 +321,7 @@ export default function PublicExamZone({ embedded = false }) {
 
   if (embedded) {
     return (
-      <AppShell title="">
+      <AppShell tone="paper" title="İmtahanlar">
         {board}
       </AppShell>
     );
@@ -334,7 +330,7 @@ export default function PublicExamZone({ embedded = false }) {
   return (
     <div className="home-page min-h-screen">
       <Header />
-      <div className="mx-auto max-w-lg px-5 py-10">
+      <div className="mx-auto max-w-5xl px-5 py-10">
         {board}
         {user ? (
           <Button variant="secondary" className="mt-8" onClick={() => navigate('/student')}>

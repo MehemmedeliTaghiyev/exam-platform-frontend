@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Camera, ChevronRight, Copy, CreditCard, Flame, Gavel, Globe, Lock, LogOut, Moon, Shield, Ticket, Trash2, Wallet } from 'lucide-react';
+import { Camera, ChevronRight, Copy, CreditCard, Flame, Gavel, Globe, Lock, LogOut, Moon, Shield, Ticket, Trash2 } from 'lucide-react';
 import AppShell from '../components/AppShell';
 import PaymentCheckoutModal from '../components/PaymentCheckoutModal';
 import { AuthContext } from '../context/AuthContext';
@@ -8,7 +8,6 @@ import { useTheme } from '../context/ThemeContext';
 import { LanguageSwitch, useLocale } from '../context/LocaleContext';
 import { fetchGroupInvite, fetchOwnProfile, findProfileConflict, fetchStudentHistory, requestTeacherJoin, updateStudentProfile } from '../lib/examApi';
 import { errorMessage } from '../lib/utils';
-import { Button, Input } from '../components/ui';
 import { ACCOUNT_DELETE_PATH, PRIVACY_PATH } from '../lib/contact';
 import { studentDuelCode } from '../lib/studentCode';
 import { getStudentPhoto, saveStudentPhoto } from '../lib/studentPhoto';
@@ -16,7 +15,7 @@ import { readDreamImage } from '../lib/dreamUniversity';
 import { examSubject } from '../lib/publicExams';
 import { localDb } from '../lib/localDb';
 import { TEACHER_TICKET_EVENT } from '../lib/teacherReveal';
-import { topUpWallet, useStudentWallet, WALLET_PACKS } from '../lib/studentWallet';
+import { useStudentWallet, WALLET_PACKS } from '../lib/studentWallet';
 import { formatManat } from '../lib/teacherAccess';
 
 const MEDALS = [
@@ -75,17 +74,6 @@ function favoriteSubject(history = []) {
   return best;
 }
 
-function Row({ children, to, onClick }) {
-  const className = 'profile-tile flex w-full items-center gap-3 text-left no-underline text-[var(--text)]';
-  if (to) {
-    return <Link to={to} className={className}>{children}</Link>;
-  }
-  if (onClick) {
-    return <button type="button" onClick={onClick} className={className}>{children}</button>;
-  }
-  return <div className={className}>{children}</div>;
-}
-
 export default function StudentAccount() {
   const { user, logout, patchUser } = useContext(AuthContext);
   const { dark, toggle } = useTheme();
@@ -113,6 +101,7 @@ export default function StudentAccount() {
   const [joinMsg, setJoinMsg] = useState('');
   const [joinErr, setJoinErr] = useState('');
   const [joinBusy, setJoinBusy] = useState(false);
+  const [tab, setTab] = useState('results');
   const joinPending = String(user?.trialMessage || user?.TrialMessage || '').startsWith('JOINPENDING|');
 
   useEffect(() => {
@@ -219,241 +208,238 @@ export default function StudentAccount() {
     }
   };
 
+  const sendJoin = async (event) => {
+    event.preventDefault();
+    if (joinBusy || joinPending) return;
+    setJoinBusy(true);
+    setJoinErr('');
+    setJoinMsg('');
+    const code = teacherCode.trim();
+    try {
+      const preview = await fetchGroupInvite(code);
+      if (!preview?.teacherId && !preview?.groupId) {
+        setJoinErr('Müəllim kodu tapılmadı.');
+        return;
+      }
+      const result = await requestTeacherJoin(code);
+      const me = await fetchOwnProfile().catch(() => null);
+      if (me) {
+        patchUser({
+          teacherId: me.teacherId ?? me.TeacherId ?? user.teacherId,
+          groupId: me.groupId ?? me.GroupId ?? user.groupId,
+          groupName: me.groupName || me.GroupName || user.groupName,
+          trialMessage: me.trialMessage || me.TrialMessage || 'JOINPENDING|',
+        });
+      }
+      setTeacherCode('');
+      setJoinMsg(result?.message || 'İstək müəllimə göndərildi. Müəllim qəbul edəndən sonra imtahanlar açılacaq.');
+    } catch (err) {
+      setJoinErr(errorMessage(err, 'İstək göndərilmədi. Müəllim kodunu yoxlayın.'));
+    } finally {
+      setJoinBusy(false);
+    }
+  };
+
   return (
-    <AppShell title="Profil">
-      <div className="desk-page space-y-4 pb-4">
-        <div className="desk-split desk-split-profile">
-          <div className="space-y-4">
-            <div className="profile-tile flex flex-col items-center text-center min-[1024px]:flex-row min-[1024px]:items-center min-[1024px]:text-left min-[1024px]:gap-5">
-              <label className="relative cursor-pointer shrink-0">
-                <span className="grid h-[clamp(76px,22vw,108px)] w-[clamp(76px,22vw,108px)] place-items-center overflow-hidden rounded-full border-[3px] border-[var(--accent)] bg-[var(--card)] text-[clamp(1.4rem,5vw,2.25rem)] font-black text-[var(--accent)]">
-                  {photo ? <img src={photo} alt="" className="h-full w-full object-cover" /> : initial}
-                </span>
-                <span className="absolute bottom-0 right-0 grid h-9 w-9 place-items-center rounded-full bg-[var(--accent)] text-[#3a2200] shadow">
-                  <Camera size={16} />
-                </span>
-                <input type="file" accept="image/*" className="sr-only" onChange={onPhoto} />
-              </label>
-              <div className="min-w-0">
-                <p className="mt-2 text-xs font-semibold text-[var(--muted)] min-[1024px]:mt-0">Şəkil yüklə (istəyə bağlı)</p>
-                <h2 className="mt-2 text-[clamp(1.15rem,4.4vw,1.5rem)] font-extrabold leading-tight">{user?.fullName || 'Şagird'}</h2>
-                <p className="mt-1 text-sm font-semibold text-[var(--muted)]">{user?.email}</p>
-              </div>
-            </div>
-
-            <div className="profile-tile">
-              <div className="flex items-center justify-between">
-                <p className="font-extrabold">Medallar</p>
-                <p className="text-xs font-bold text-[var(--muted)]">{opened}/{MEDALS.length} açıq</p>
-              </div>
-              <div className="mt-4 grid grid-cols-4 gap-2">
-                {MEDALS.map((row) => {
-                  const on = streak >= row.days;
-                  return (
-                    <div key={row.days} className="text-center">
-                      <span className={`medal-hex ${on ? 'on' : ''}`}>
-                        {on ? <Flame size={18} /> : <Lock size={14} />}
-                      </span>
-                      <p className="mt-2 text-[11px] font-extrabold leading-tight">{row.label}</p>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="profile-tile">
-              <p className="flex items-center gap-1 text-xs font-bold text-[var(--muted)]">
-                <Wallet size={13} /> Pul hesabı
-              </p>
-              <p className="mt-2 text-[clamp(1.2rem,4.5vw,1.5rem)] font-black tabular-nums">{formatManat(wallet.balance)}</p>
-              <p className="mt-2 text-[11px] font-semibold text-[var(--accent)]">Balans artırma tezliklə açılacaq</p>
-              <p className="mt-4 text-xs font-extrabold">Hesabı artır</p>
-              <div className="mt-2 grid grid-cols-4 gap-2">
-                {WALLET_PACKS.map((amount) => (
-                  <button
-                    key={amount}
-                    type="button"
-                    onClick={() => setPick(amount)}
-                    className={`rounded-xl px-1 py-2 text-center text-xs font-black ${
-                      pick === amount ? 'bg-[var(--accent)] text-[#3a2200]' : 'bg-[var(--bg)]'
-                    }`}
-                  >
-                    {formatManat(amount)}
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={() => { setTopupOpen(false); setTopupMsg('Balans artırma tezliklə açılacaq.'); }}
-                className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-[linear-gradient(180deg,#ffb84a,#f5a623)] px-4 text-sm font-extrabold text-[#3a2200]"
-              >
-                <CreditCard size={15} /> Tezliklə
-              </button>
-              {topupMsg ? <p className="mt-2 text-xs font-bold text-[var(--accent)]">{topupMsg}</p> : null}
-              <button
-                type="button"
-                onClick={() => navigate('/student/wallet')}
-                className="mt-2 text-xs font-bold text-[var(--muted)] underline-offset-2 hover:underline"
-              >
-                Hərəkətlərə bax
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="profile-tile">
-                <p className="text-xs font-bold text-[var(--muted)]">Ən uzun seriya</p>
-                <p className="mt-2 flex items-center gap-1 text-[clamp(1.2rem,4.5vw,1.5rem)] font-black">
-                  {streak} <Flame size={18} className="text-[#f0b429]" />
-                </p>
-              </div>
-              <div className="profile-tile">
-                <p className="text-xs font-bold text-[var(--muted)]">Sevimli fənn</p>
-                <p className="mt-2 text-lg font-black leading-tight">{subject || 'hələ yoxdur'}</p>
-                <p className="mt-2 text-[11px] font-semibold text-[var(--muted)]">{drills} imtahan həll edilib</p>
-              </div>
-            </div>
-            {tickets.length ? (
-              <div className="profile-tile">
-                <p className="flex items-center gap-2 font-extrabold">
-                  <Ticket size={16} className="text-[var(--accent)]" /> Müəllim endirim biletləri
-                </p>
-                <div className="mt-3 space-y-2">
-                  {tickets.map((item) => (
-                    <div key={item.id || item.code} className="rounded-xl bg-[var(--bg)] px-3 py-2">
-                      <p className="font-mono text-sm font-black">{item.code}</p>
-                      <p className="mt-0.5 text-xs font-semibold text-[var(--muted)]">
-                        {item.teacherName || 'Müəllim'}
-                        {item.usedAt ? ' · istifadə olunub' : ' · aktiv'}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-          </div>
-
-          <div className="space-y-3">
-            <p className="px-1 text-[11px] font-extrabold uppercase tracking-[0.14em] text-[var(--muted)]">Məlumat</p>
-            <form
-              className="profile-tile space-y-3"
-              onSubmit={async (event) => {
-                event.preventDefault();
-                if (joinBusy || joinPending) return;
-                setJoinBusy(true);
-                setJoinErr('');
-                setJoinMsg('');
-                const code = teacherCode.trim();
-                try {
-                  const preview = await fetchGroupInvite(code);
-                  if (!preview?.teacherId && !preview?.groupId) {
-                    setJoinErr('Müəllim kodu tapılmadı.');
-                    return;
-                  }
-                  const result = await requestTeacherJoin(code);
-                  const me = await fetchOwnProfile().catch(() => null);
-                  if (me) {
-                    patchUser({
-                      teacherId: me.teacherId ?? me.TeacherId ?? user.teacherId,
-                      groupId: me.groupId ?? me.GroupId ?? user.groupId,
-                      groupName: me.groupName || me.GroupName || user.groupName,
-                      trialMessage: me.trialMessage || me.TrialMessage || 'JOINPENDING|',
-                    });
-                  }
-                  setTeacherCode('');
-                  setJoinMsg(result?.message || 'İstək müəllimə göndərildi. Müəllim qəbul edəndən sonra imtahanlar açılacaq.');
-                } catch (err) {
-                  setJoinErr(errorMessage(err, 'İstək göndərilmədi. Müəllim kodunu yoxlayın.'));
-                } finally {
-                  setJoinBusy(false);
-                }
-              }}
-            >
-              <p className="font-extrabold">Müəllim kodu</p>
-              <p className="text-sm font-semibold text-[var(--muted)]">
-                {joinPending
-                  ? 'İstək müəllimin təsdiqini gözləyir.'
-                  : 'Müəllimin kodunu yazın. Müəllim qəbul edəndən sonra onun imtahanları siyahınıza düşür.'}
-              </p>
-              {joinPending ? null : (
-                <>
-                  <Input label="Kod" value={teacherCode} onChange={(e) => setTeacherCode(e.target.value)} placeholder="məs. g12" />
-                  <Button type="submit" disabled={joinBusy || !teacherCode.trim()} className="w-full min-[1024px]:w-auto">
-                    {joinBusy ? 'Göndərilir...' : 'İstək göndər'}
-                  </Button>
-                </>
-              )}
-              {joinErr ? <p className="text-sm font-bold text-[#fb7185]">{joinErr}</p> : null}
-              {joinMsg ? <p className="text-sm font-bold text-[#2ee07a]">{joinMsg}</p> : null}
-            </form>
-            <form onSubmit={saveProfile} className="profile-tile space-y-3">
-              <div className="grid gap-3 min-[1024px]:grid-cols-2">
-                <Input label="Ad" value={profile.firstName} onChange={(e) => setProfile({ ...profile, firstName: e.target.value })} required />
-                <Input label="Soyad" value={profile.lastName} onChange={(e) => setProfile({ ...profile, lastName: e.target.value })} />
-              </div>
-              <Input label="Ata adı" value={profile.fatherName} onChange={(e) => setProfile({ ...profile, fatherName: e.target.value })} />
-              <Input label="E-poçt" type="email" value={profile.email} onChange={(e) => setProfile({ ...profile, email: e.target.value })} required />
-              {profileErr ? <p className="text-sm font-bold text-[#fb7185]">{profileErr}</p> : null}
-              {profileMsg ? <p className="text-sm font-bold text-[#2ee07a]">{profileMsg}</p> : null}
-              <Button type="submit" disabled={savingProfile} className="w-full min-[1024px]:w-auto">
-                {savingProfile ? 'Yoxlanır...' : 'Yadda saxla'}
-              </Button>
-            </form>
-            <div className="grid gap-3 min-[1100px]:grid-cols-2">
-              {duelCode ? (
-                <Row onClick={copyCode}>
-                  <Copy size={18} className="text-[var(--accent)]" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-xs font-bold text-[var(--muted)]">Abituriyent kodu</span>
-                    <span className="font-mono text-lg font-black tracking-wide">{duelCode}</span>
-                  </span>
-                  <span className="text-xs font-extrabold text-[var(--accent)]">{copied ? 'Kopyalandı' : 'Kopyala'}</span>
-                </Row>
-              ) : null}
-            </div>
-
-            <p className="px-1 pt-2 text-[11px] font-extrabold uppercase tracking-[0.14em] text-[var(--muted)]">{t('common.settings')}</p>
-            <div className="grid gap-3">
-              <Row>
-                <Globe size={18} className="shrink-0 text-[var(--accent)]" />
-                <span className="min-w-0 flex-1">
-                  <span className="block font-extrabold">{t('account.language')}</span>
-                  <LanguageSwitch compact className="mt-2" />
-                </span>
-              </Row>
-              <Row onClick={toggle}>
-                <Moon size={18} className="shrink-0 text-[var(--accent)]" />
-                <span className="min-w-0 flex-1 font-extrabold">{dark ? t('common.darkTheme') : t('common.lightTheme')}</span>
-                <span className={`relative h-7 w-12 shrink-0 rounded-full ${dark ? 'bg-[var(--accent)]' : 'bg-[#d9d3c8]'}`}>
-                  <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-[#F2EDE0] transition ${dark ? 'right-0.5' : 'left-0.5'}`} />
-                </span>
-              </Row>
-            </div>
-
-            <p className="px-1 pt-2 text-[11px] font-extrabold uppercase tracking-[0.14em] text-[var(--muted)]">Tətbiq</p>
-            <div className="grid gap-3">
-              <Row to={PRIVACY_PATH}>
-                <Shield size={18} className="text-[var(--accent)]" />
-                <span className="flex-1 font-extrabold">Məxfilik</span>
-                <ChevronRight size={16} className="text-[var(--muted)]" />
-              </Row>
-              <Row to="/terms">
-                <Gavel size={18} className="text-[var(--accent)]" />
-                <span className="flex-1 font-extrabold">İstifadə şərtləri</span>
-                <ChevronRight size={16} className="text-[var(--muted)]" />
-              </Row>
-              <Row onClick={signOut}>
-                <LogOut size={18} />
-                <span className="font-extrabold">{t('common.logout')}</span>
-              </Row>
-              <Row to={ACCOUNT_DELETE_PATH}>
-                <Trash2 size={18} className="text-[#e11d48]" />
-                <span className="flex-1 font-extrabold text-[#e11d48]">Hesabı sil</span>
-                <ChevronRight size={16} className="text-[var(--muted)]" />
-              </Row>
-            </div>
+    <AppShell title="Şagird kabineti" tone="paper">
+      <section className="cb-profile" aria-label="Profil">
+        <div className="cb-id">
+          <label className="cb-avatar sc-photo">
+            {photo ? <img src={photo} alt="" /> : initial}
+            <span><Camera size={14} /></span>
+            <input type="file" accept="image/*" className="sr-only" onChange={onPhoto} />
+          </label>
+          <div className="cb-who">
+            <p>{user?.fullName || user?.email || 'Şagird'}</p>
+            <small>Şagird</small>
           </div>
         </div>
+        <div className="cb-stats">
+          <div>
+            <span>Seriya</span>
+            <strong>{streak}</strong>
+          </div>
+          <div>
+            <span>Həll edilən</span>
+            <strong>{drills}</strong>
+          </div>
+        </div>
+      </section>
+
+      <div className="ns-tabs cb-tabs" role="tablist">
+        {[
+          ['results', 'Nəticə'],
+          ['teacher', 'Müəllim'],
+          ['profile', 'Məlumatlar'],
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
       </div>
+
+      {tab === 'results' ? (
+        <section className="cb-block">
+          <div className="cb-form">
+            <h2>Medallar</h2>
+            <p className="cb-sub">{opened}/{MEDALS.length} açıq</p>
+            <div className="sc-medals">
+              {MEDALS.map((row) => {
+                const on = streak >= row.days;
+                return (
+                  <div key={row.days}>
+                    <span className={`medal-hex ${on ? 'on' : ''}`}>
+                      {on ? <Flame size={18} /> : <Lock size={14} />}
+                    </span>
+                    <p>{row.label}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          <div className="cb-form">
+            <h2>Pul hesabı</h2>
+            <p className="cb-sub">{formatManat(wallet.balance)}</p>
+            <p className="cb-sub">Balans artırma tezliklə açılacaq.</p>
+            <div className="sc-packs">
+              {WALLET_PACKS.map((amount) => (
+                <button
+                  key={amount}
+                  type="button"
+                  className={pick === amount ? 'on' : ''}
+                  onClick={() => setPick(amount)}
+                >
+                  {formatManat(amount)}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="cb-save"
+              onClick={() => { setTopupOpen(false); setTopupMsg('Balans artırma tezliklə açılacaq.'); }}
+            >
+              <CreditCard size={15} /> Tezliklə
+            </button>
+            {topupMsg ? <p className="cb-msg">{topupMsg}</p> : null}
+            <button type="button" className="cb-outline" onClick={() => navigate('/student/wallet')}>
+              Hərəkətlərə bax
+            </button>
+          </div>
+          <div className="cb-stats sc-pair">
+            <div>
+              <span>Sevimli fənn</span>
+              <strong>{subject || '—'}</strong>
+            </div>
+            <div>
+              <span>İmtahan</span>
+              <strong>{drills}</strong>
+            </div>
+          </div>
+          {tickets.length ? (
+            <div className="cb-form">
+              <h2>Müəllim endirim biletləri</h2>
+              {tickets.map((item) => (
+                <p key={item.id || item.code} className="cb-sub">
+                  <Ticket size={14} /> {item.code} · {item.teacherName || 'Müəllim'}
+                  {item.usedAt ? ' · istifadə olunub' : ' · aktiv'}
+                </p>
+              ))}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {tab === 'teacher' ? (
+        <section className="cb-block">
+          <form className="cb-form" onSubmit={sendJoin}>
+            <h2>Müəllim kodu</h2>
+            <p className="cb-sub">
+              {joinPending
+                ? 'İstək müəllimin təsdiqini gözləyir.'
+                : 'Müəllimin kodunu yazın. Müəllim qəbul edəndən sonra onun imtahanları siyahınıza düşür.'}
+            </p>
+            {joinPending ? null : (
+              <>
+                <label className="cb-field">
+                  <span>Kod</span>
+                  <input value={teacherCode} onChange={(e) => setTeacherCode(e.target.value)} placeholder="məs. g12" />
+                </label>
+                <button type="submit" className="cb-save" disabled={joinBusy || !teacherCode.trim()}>
+                  {joinBusy ? 'Göndərilir...' : 'İstək göndər'}
+                </button>
+              </>
+            )}
+            {joinErr ? <p className="cb-error">{joinErr}</p> : null}
+            {joinMsg ? <p className="cb-msg">{joinMsg}</p> : null}
+          </form>
+          {duelCode ? (
+            <button type="button" className="cb-form sc-code" onClick={copyCode}>
+              <span>
+                <small>Abituriyent kodu</small>
+                <strong>{duelCode}</strong>
+              </span>
+              <em>{copied ? 'Kopyalandı' : 'Kopyala'}</em>
+              <Copy size={16} />
+            </button>
+          ) : null}
+        </section>
+      ) : null}
+
+      {tab === 'profile' ? (
+        <section className="cb-block">
+          <form className="cb-form" onSubmit={saveProfile}>
+            <h2>Şəxsi məlumatlar</h2>
+            <div className="cb-grid">
+              <label className="cb-field">
+                <span>Ad</span>
+                <input value={profile.firstName} onChange={(e) => setProfile({ ...profile, firstName: e.target.value })} required />
+              </label>
+              <label className="cb-field">
+                <span>Soyad</span>
+                <input value={profile.lastName} onChange={(e) => setProfile({ ...profile, lastName: e.target.value })} />
+              </label>
+            </div>
+            <label className="cb-field">
+              <span>Ata adı</span>
+              <input value={profile.fatherName} onChange={(e) => setProfile({ ...profile, fatherName: e.target.value })} />
+            </label>
+            <label className="cb-field">
+              <span>E-poçt</span>
+              <input type="email" value={profile.email} onChange={(e) => setProfile({ ...profile, email: e.target.value })} required />
+            </label>
+            {profileErr ? <p className="cb-error">{profileErr}</p> : null}
+            {profileMsg ? <p className="cb-msg">{profileMsg}</p> : null}
+            <button type="submit" className="cb-save" disabled={savingProfile}>
+              {savingProfile ? 'Yoxlanır...' : 'Yadda saxla'}
+            </button>
+          </form>
+          <div className="cb-form">
+            <h2>{t('common.settings')}</h2>
+            <div className="sc-set">
+              <Globe size={18} />
+              <span>{t('account.language')}</span>
+              <LanguageSwitch compact />
+            </div>
+            <button type="button" className="sc-set" onClick={toggle}>
+              <Moon size={18} />
+              <span>{dark ? t('common.darkTheme') : t('common.lightTheme')}</span>
+            </button>
+            <Link className="sc-set" to={PRIVACY_PATH}><Shield size={18} /><span>Məxfilik</span><ChevronRight size={16} /></Link>
+            <Link className="sc-set" to="/terms"><Gavel size={18} /><span>İstifadə şərtləri</span><ChevronRight size={16} /></Link>
+            <Link className="sc-set bad" to={ACCOUNT_DELETE_PATH}><Trash2 size={18} /><span>Hesabı sil</span><ChevronRight size={16} /></Link>
+          </div>
+          <button type="button" className="cb-logout" onClick={signOut}>
+            <LogOut size={16} /> Hesabdan çıx
+          </button>
+        </section>
+      ) : null}
+
       <PaymentCheckoutModal
         open={topupOpen}
         busy={topupBusy}

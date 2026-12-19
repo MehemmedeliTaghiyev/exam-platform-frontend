@@ -77,6 +77,7 @@ function PaperGrid({ papers, attemptByExam, entered, user, openExam, navigate, a
         return (
           <ExamCard
             key={exam.id}
+            paper
             exam={exam}
             progress={done ? 'done' : undefined}
             entered={started}

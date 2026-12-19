@@ -22,6 +22,7 @@ export default function MonthlyExamAd({ compact = false }) {
   const hidden = path === '/student'
     || path.startsWith('/student/notifications')
     || path.startsWith('/student/syllabus')
+    || path.startsWith('/student/public')
     || path.startsWith('/student/republic')
     || path.startsWith('/student/account')
     || path.startsWith('/teacher')

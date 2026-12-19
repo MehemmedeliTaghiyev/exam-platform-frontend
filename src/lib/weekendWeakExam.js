@@ -145,6 +145,45 @@ export function weekendQuestions(user, date = new Date()) {
   return ensureWeekendPaper(user, date).questions || [];
 }
 
+export function weekendExamId(week) {
+  return `weekend-${week}`;
+}
+
+export function isWeekendExamId(id) {
+  return String(id || '').startsWith('weekend-');
+}
+
+export function weekendExamForStudent(user, date = new Date()) {
+  if (!user?.id) return null;
+  const paper = ensureWeekendPaper(user, date);
+  const questions = paper.questions || [];
+  if (!questions.length) return null;
+  const windowInfo = weekendWindow(date);
+  const done = weekendResultFor(user.id, windowInfo.week);
+  const open = isWeekendOpen(user, date);
+  const subjects = [...new Set(questions.map((row) => String(row.subject || '').trim()).filter(Boolean))];
+  return {
+    id: weekendExamId(windowInfo.week),
+    title: 'Zəifliklərdən sınaq',
+    description: 'Zəifliklərdən sınaq',
+    subjectName: subjects.length === 1 ? subjects[0] : 'Riyaziyyat',
+    teacherName: 'Zəifliklər',
+    totalQuestions: questions.length,
+    durationMinutes: WEEKEND_DURATION_MIN,
+    startTime: windowInfo.start.toISOString(),
+    endTime: windowInfo.end.toISOString(),
+    createdAt: paper.createdAt || windowInfo.start.toISOString(),
+    status: done ? 'Finished' : open ? 'Live' : 'Scheduled',
+    isPublic: false,
+    visibility: 'private',
+    weekend: true,
+    weekendWeek: windowInfo.week,
+    weekendOpen: open,
+    weekendDone: Boolean(done),
+    submissionsCount: done ? 1 : 0,
+  };
+}
+
 export function weekendResultFor(userId, week) {
   return (read('exampulse_weekend_results', []) || []).find(
     (row) => String(row.userId) === String(userId) && row.week === week,

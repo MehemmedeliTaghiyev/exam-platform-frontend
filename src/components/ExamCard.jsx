@@ -31,6 +31,7 @@ export default function ExamCard({
   onToggleSave,
   onRetake,
   progress = '',
+  paper = false,
 }) {
   const { user } = useContext(AuthContext);
   const [confirm, setConfirm] = useState(false);
@@ -41,6 +42,58 @@ export default function ExamCard({
   const topic = visibleExamTitle(exam);
   const subject = exam.subjectName || exam.subject;
   const ai = isAiExam(exam);
+  const finished = status === 'Finished' || exam?.weekendDone;
+  const questions = exam.totalQuestions ?? exam.questionCount ?? 0;
+  const ready = questions > 0 && !locked && Boolean(onOpen);
+  const kind = exam?.weekend ? 'Zəiflik sınağı' : label;
+  const openPublic = examVisibility(exam) === 'public';
+
+  if (paper) {
+    return (
+      <article className={`sx-ec${progress === 'done' ? ' done' : ''}${progress === 'missed' ? ' missed' : ''}`}>
+        <div className="top">
+          <span className="eb">Mövzu</span>
+          <span className={`vis ${openPublic ? 'open' : 'priv'}`}>{openPublic ? 'Açıq' : 'Özəl'}</span>
+        </div>
+        <h3>{topic}</h3>
+        <span className="kind">{kind}</span>
+        <div className="who2">
+          {subject ? <b>{subject}</b> : null}
+          {teacherName ? <span>{teacherName}</span> : null}
+        </div>
+        {resultText ? <p className="sx-result">Nəticə: {resultText}</p> : null}
+        <div className="mt">
+          <span><HelpCircle size={18} /> {questions} sual</span>
+          <span><Clock size={18} /> {exam.durationMinutes ?? 0} dəq</span>
+          {finished && !exam?.weekend ? (
+            <span><Users size={18} /> {exam.submissionsCount ?? exam.SubmissionsCount ?? 0} istifadəçi</span>
+          ) : null}
+        </div>
+        <div className="ef">
+          {ready ? (
+            <button type="button" className="go" onClick={onOpen}>
+              {actionLabel}
+            </button>
+          ) : (
+            <span className="go off">{locked ? actionLabel : (questions > 0 ? actionLabel : 'Suallar əlavə olunur')}</span>
+          )}
+          {onToggleSave ? (
+            <button
+              type="button"
+              className="sv"
+              aria-pressed={saved}
+              onClick={() => onToggleSave(exam)}
+            >
+              <Bookmark size={18} fill={saved ? 'currentColor' : 'none'} /> {saved ? 'Saxlanıb' : 'Saxla'}
+            </button>
+          ) : null}
+        </div>
+        {onRetake ? (
+          <button type="button" className="sx-retake" onClick={() => onRetake(exam)}>Yenidən həll et</button>
+        ) : null}
+      </article>
+    );
+  }
 
   return (
     <Card

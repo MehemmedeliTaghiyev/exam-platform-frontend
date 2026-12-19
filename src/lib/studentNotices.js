@@ -78,7 +78,7 @@ export function studentNoticeRows(user, exams = [], history = []) {
       title: 'Seriyanı qoru',
       detail: 'Həftəsonu sınağı açıqdır. Bu gün bir test et.',
       createdAt: new Date().toISOString(),
-      href: '/student/weekend',
+      href: '/student/public',
     });
   }
   exams

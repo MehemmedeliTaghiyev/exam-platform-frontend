@@ -80,7 +80,7 @@ export default function WeekendTake() {
     return <Navigate to={`/student/weekend/result/${encodeURIComponent(week)}`} replace />;
   }
   if (!allowed) {
-    return <Navigate to="/student/weekend" replace />;
+    return <Navigate to="/student/public" replace />;
   }
 
   const question = questions[index];

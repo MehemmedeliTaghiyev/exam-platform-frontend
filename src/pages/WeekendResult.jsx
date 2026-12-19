@@ -47,7 +47,7 @@ export default function WeekendResult() {
       <AppShell title="Nəticə">
         <Card className="text-center">
           <p className="font-extrabold">Nəticə tapılmadı</p>
-          <Button className="mt-4" onClick={() => navigate('/student/weekend')}>Geri</Button>
+          <Button className="mt-4" onClick={() => navigate('/student/public')}>Geri</Button>
         </Card>
       </AppShell>
     );
@@ -80,7 +80,7 @@ export default function WeekendResult() {
                 <p className="mt-1 text-2xl font-black">{row.blank}</p>
               </div>
             </div>
-            <Button variant="secondary" className="mt-5 min-[768px]:w-auto" onClick={() => navigate('/student/weekend')}>
+            <Button variant="secondary" className="mt-5 min-[768px]:w-auto" onClick={() => navigate('/student/public')}>
               Geri
             </Button>
           </Card>

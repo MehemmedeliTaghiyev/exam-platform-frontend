@@ -39,7 +39,6 @@ import StudentAccount from './pages/StudentAccount';
 import StudentWallet from './pages/StudentWallet';
 import DailyChallenge from './pages/DailyChallenge';
 import StudentProgress from './pages/StudentProgress';
-import WeekendWeak from './pages/WeekendWeak';
 import WeekendTake from './pages/WeekendTake';
 import WeekendResult from './pages/WeekendResult';
 import Day6Review from './pages/Day6Review';
@@ -294,11 +293,7 @@ function App() {
       />
       <Route
         path="/student/weekend"
-        element={
-          <ProtectedRoute allowedRoles={['Student']}>
-            <WeekendWeak />
-          </ProtectedRoute>
-        }
+        element={<Navigate to="/student/public" replace />}
       />
       <Route
         path="/student/weekend/take"

@@ -118,9 +118,11 @@ export default function ExamCard({
         <span className="inline-flex items-center gap-1.5">
           <Clock size={14} /> {exam.durationMinutes ?? 0} dəq
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <Users size={14} /> {exam.submissionsCount ?? 0} iştirakçı
-        </span>
+        {status === 'Finished' ? (
+          <span className="inline-flex items-center gap-1.5">
+            <Users size={14} /> {exam.submissionsCount ?? exam.SubmissionsCount ?? 0} istifadəçi
+          </span>
+        ) : null}
       </div>
       {onRetake ? (
         <button

@@ -7,7 +7,10 @@ import '../components/home/home.css';
 import { Button, Skeleton } from '../components/ui';
 import { AuthContext } from '../context/AuthContext';
 import ExamCard from '../components/ExamCard';
-import { fetchAllPublicExams, fetchStudentHistory } from '../lib/examApi';
+import { fetchAllPublicExams, fetchListedExamsForTeacher, fetchOwnProfile, fetchStudentHistory } from '../lib/examApi';
+import { studentSubscriptions } from '../lib/groupSubscriptions';
+import { studentCanSeeExam } from '../lib/syllabus';
+import { isPublicGroupCode, isPublicGroupName } from '../lib/publicGroup';
 import { localDb } from '../lib/localDb';
 import { examSortNewest } from '../lib/dailyTopicQuiz';
 import { filterPublicExams, uniqueSubjects } from '../lib/publicExams';
@@ -57,7 +60,25 @@ export default function PublicExamZone({ embedded = false }) {
       setLoading(true);
       try {
         const list = await fetchAllPublicExams();
-        if (!cancelled) setExams(list);
+        let profile = user;
+        if (user?.role === 'Student' && !user?.practice) {
+          profile = { ...user, ...(await fetchOwnProfile().catch(() => ({}))) };
+        }
+        const pending = String(profile?.trialMessage || profile?.TrialMessage || '').startsWith('JOINPENDING|');
+        const publicMember = isPublicGroupName(profile?.groupName || profile?.GroupName) || isPublicGroupCode(profile?.groupName || profile?.GroupName);
+        const teacherIds = pending ? [] : [...new Set([
+          publicMember ? null : (profile?.teacherId ?? profile?.TeacherId),
+          ...studentSubscriptions(user?.id)
+            .filter((row) => !isPublicGroupName(row.groupName) && !isPublicGroupCode(row.inviteCode) && !isPublicGroupCode(row.groupName))
+            .map((row) => row.teacherId),
+        ].filter((id) => id != null && id !== ''))];
+        const listed = (await Promise.all(teacherIds.map((id) => fetchListedExamsForTeacher(id).catch(() => [])))).flat();
+        const merged = [...list, ...listed].filter((exam, index, all) => (
+          exam?.id != null
+          && (!user || user.role !== 'Student' || studentCanSeeExam(profile, exam))
+          && all.findIndex((row) => String(row.id) === String(exam.id)) === index
+        ));
+        if (!cancelled) setExams(merged);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -251,7 +272,11 @@ export default function PublicExamZone({ embedded = false }) {
                 <ExamCard
                   key={exam.id}
                   exam={exam}
-                  teacherName={exam.teacherName || exam.TeacherName || ''}
+                  teacherName={
+                    examVisibility(exam) === 'public' || isPublicGroupName(exam.groupName)
+                      ? 'İctimai imtahan'
+                      : (exam.teacherName || exam.TeacherName || 'Müəllim')
+                  }
                   locked={locked}
                   entered={entered}
                   resultText={entered && attempt?.percent != null ? `${Math.round(Number(attempt.percent))}%` : ''}

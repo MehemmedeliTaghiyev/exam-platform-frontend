@@ -69,7 +69,7 @@ export default function TeacherCabinet() {
         fetchOwnProfile().catch(() => null),
       ]);
       setGroups(groupList);
-      setStudents(studentList.filter((s) => s.isAccessEnabled !== false));
+      setStudents(studentList.filter((s) => s.isAccessEnabled !== false && !String(s.trialMessage || '').startsWith('JOINPENDING|')));
       groupList.forEach((g) => {
         publishGroupCatalog({
           id: g.id,

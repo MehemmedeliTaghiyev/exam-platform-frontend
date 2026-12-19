@@ -238,9 +238,30 @@ export function mapStudent(u) {
   };
 }
 
+export function isJoinPending(u) {
+  return String(u?.trialMessage || u?.TrialMessage || '').startsWith('JOINPENDING|');
+}
+
 export function isPendingApproval(u) {
   if (!u || u.isDeleted || u.IsDeleted) return false;
+  if (isJoinPending(u)) return true;
   return (u.isAccessEnabled ?? u.IsAccessEnabled) === false;
+}
+
+export async function requestTeacherJoin(inviteCode) {
+  const res = await API.post('/Groups/join-request', {
+    inviteCode: String(inviteCode || '').trim(),
+    InviteCode: String(inviteCode || '').trim(),
+  });
+  return unwrapItem(res.data) || res.data;
+}
+
+export async function rejectTeacherJoin(studentId) {
+  const res = await API.post('/Groups/join-request/reject', {
+    studentId: Number(studentId),
+    StudentId: Number(studentId),
+  });
+  return unwrapItem(res.data) || res.data;
 }
 
 export function groupInviteSlug(group) {

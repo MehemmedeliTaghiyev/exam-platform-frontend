@@ -4,6 +4,8 @@ import { AuthContext } from '../context/AuthContext';
 import { ConfirmDialog } from './ui';
 import { displayExamDescription, examDriveFileId } from '../lib/driveLinks';
 import { examVisibility } from '../lib/examVisibility';
+import { studentSubscriptions } from '../lib/groupSubscriptions';
+import { isPublicGroupCode, isPublicGroupName } from '../lib/publicGroup';
 import { localDb } from '../lib/localDb';
 import { examSubject } from '../lib/publicExams';
 import { examRankingEnabled, isRepublicExam, isWeeklyQuiz, setExamRankingEnabled } from '../lib/examKind';
@@ -68,6 +70,20 @@ export default function ExamRow({ exam, onOpen, onDelete, onStats, onShare, mine
   const minutes = exam.durationMinutes ?? exam.DurationMinutes ?? 0;
   const taken = exam.submissionsCount ?? exam.SubmissionsCount ?? 0;
   const teacher = user?.role === 'Teacher' || user?.role === 'Admin';
+  const student = user?.role === 'Student' || user?.practiceRole === 'Student';
+  const ownerId = String(exam.teacherId ?? exam.TeacherId ?? '');
+  const joinedTeacher = studentSubscriptions(user?.id).find((row) => String(row.teacherId || '') === ownerId);
+  const publicMember = isPublicGroupName(user?.groupName || user?.GroupName) || isPublicGroupCode(user?.groupName || user?.GroupName);
+  const joinPending = String(user?.trialMessage || user?.TrialMessage || '').startsWith('JOINPENDING|');
+  const fromTeacher = student && examVisibility(exam) !== 'public' && !joinPending && (
+    (!publicMember && String(user?.teacherId ?? user?.TeacherId ?? '') === ownerId)
+    || Boolean(joinedTeacher)
+  );
+  const sourceLabel = student
+    ? (fromTeacher
+      ? (exam.teacherName || exam.TeacherName || joinedTeacher?.teacherName || 'Müəllim')
+      : 'İctimai imtahan')
+    : '';
   const title = examRowTitle(exam);
   const topic = examRowTopic(exam);
   const started = formatExamWhen(exam.startTime || exam.StartTime);
@@ -125,7 +141,7 @@ export default function ExamRow({ exam, onOpen, onDelete, onStats, onShare, mine
   const meta = [
     questions ? `${questions} sual` : '',
     minutes ? `${minutes} dəq` : '',
-    teacher && taken ? `${taken} iştirakçı` : '',
+    teacher && (taken || finished) ? `${taken} istifadəçi` : '',
   ].filter(Boolean).join(' · ');
 
   if (teacher) {
@@ -314,9 +330,11 @@ export default function ExamRow({ exam, onOpen, onDelete, onStats, onShare, mine
           ) : null}
           <span className={`line-clamp-2 font-extrabold leading-snug ${submittedMine ? 'text-[var(--success-text)]' : 'text-[var(--text)]'}`}>{title}</span>
           <span className="mt-1 block truncate text-xs font-semibold text-[var(--muted)]">
+            {sourceLabel ? `${sourceLabel} · ` : ''}
             {examSubject(exam)}
             {questions ? ` · ${questions} sual` : ''}
             {minutes ? ` · ${minutes} dəq` : ''}
+            {student && finished ? ` · ${taken} istifadəçi` : ''}
           </span>
         </button>
         {onDelete ? (

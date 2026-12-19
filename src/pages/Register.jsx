@@ -197,10 +197,9 @@ export default function Register() {
             </label>
             <label>
               <input type="radio" name="who" value="student" checked={who === 'student'} onChange={() => setWho('student')} />
-              Şagirdəm, repetitorum yoxdur
+              Şagirdəm
             </label>
           </div>
-          <p className="af-hint">Repetitorun ExamPulse istifadə edirsə, burada yazılma. Müəllimin qrup linkini aç.</p>
         </AuthRow>
         <div className="af-actions">
           <button type="submit" className="af-btn">Davam et</button>

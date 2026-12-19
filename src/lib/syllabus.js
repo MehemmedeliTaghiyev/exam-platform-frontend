@@ -5,6 +5,7 @@ import { studentResultsReady } from './utils.js';
 import { MATH_CALENDAR, allCalendarTopics, calendarTopicId } from './mathCalendar.js';
 import { examPulseAudience, isStudentWeeklyExam } from './weeklyMath.js';
 import { allowedTopicsForGrade, normalizeGrade } from './gradeSyllabus.js';
+import { isPublicGroupCode, isPublicGroupName } from './publicGroup.js';
 
 const MIXED_MARK = '[[MIXED]]';
 
@@ -272,7 +273,9 @@ export function studentCanSeeExam(user, exam) {
   const owner = examOwnerId(exam);
   if (user.role === 'Admin') return true;
   if (isStudentWeeklyExam(exam)) return true;
-  const own = String(user.teacherId ?? user.TeacherId ?? '') === String(owner);
+  const pending = String(user.trialMessage || user.TrialMessage || '').startsWith('JOINPENDING|');
+  const publicMember = isPublicGroupName(user.groupName || user.GroupName) || isPublicGroupCode(user.groupName || user.GroupName);
+  const own = !pending && !publicMember && String(user.teacherId ?? user.TeacherId ?? '') === String(owner);
   if (isMixedSyllabusExam(exam)) return own;
   if (examAudience(exam) === 'everyone') return true;
   if (own) return true;

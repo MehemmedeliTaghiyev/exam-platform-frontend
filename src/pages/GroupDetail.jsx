@@ -66,7 +66,7 @@ export default function GroupDetail() {
       try {
         const list = await fetchStudents();
         setAll(list);
-        setStudents(list.filter((s) => belongsToGroup(s, g) && s.isAccessEnabled !== false));
+        setStudents(list.filter((s) => belongsToGroup(s, g) && s.isAccessEnabled !== false && !String(s.trialMessage || '').startsWith('JOINPENDING|')));
       } catch (err) {
         setAll([]);
         setStudents([]);

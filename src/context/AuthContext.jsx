@@ -30,6 +30,7 @@ function normalizeUser(raw) {
     teacherId: user.teacherId ?? user.TeacherId ?? (normalizeRole(user.role || user.roles?.[0]) === 'Teacher' ? id : null),
     groupName: user.groupName || user.GroupName || '',
     groupId: user.groupId ?? user.GroupId ?? null,
+    trialMessage: user.trialMessage || user.TrialMessage || '',
     aiEnabled,
     billingPlan: user.billingPlan || user.BillingPlan || '',
     trialEndsAt: user.trialEndsAt || user.TrialEndsAt || null,

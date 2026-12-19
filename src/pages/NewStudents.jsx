@@ -4,6 +4,8 @@ import AppShell from '../components/AppShell';
 import { AuthContext } from '../context/AuthContext';
 import {
   deleteStudentAccount,
+  isJoinPending,
+  rejectTeacherJoin,
   fetchExamSubmissions,
   fetchExams,
   fetchGroups,
@@ -98,6 +100,7 @@ export default function NewStudents() {
       ]);
       const mine = students.filter((s) => studentBelongsToTeacher(s, user?.id, groupList));
       let waiting = mine.filter((s) => {
+        if (isJoinPending(s)) return true;
         if (!isPendingApproval(s)) return false;
         const openGroup = groupList.some((g) => !groupNeedsApproval(g) && belongsToGroup(s, g));
         return !openGroup;
@@ -152,6 +155,7 @@ export default function NewStudents() {
         return;
       }
       if (allow) await setStudentAccess(student.id, true);
+      else if (isJoinPending(student)) await rejectTeacherJoin(student.id);
       else await deleteStudentAccount(student.id);
       setToast(allow ? 'İcazə verildi. Şagird qrupa daxil oldu.' : 'Sorğu rədd edildi');
       await load();

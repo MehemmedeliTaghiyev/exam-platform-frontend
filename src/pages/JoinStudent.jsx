@@ -188,7 +188,7 @@ export default function JoinStudent() {
             email,
             message: apiMsg
               ? `Hesab yaradıldı (${email}). Bu qrupda müəllim icazəsi tələb olunmur. Giriş hələ açılmayıbsa bir neçə saniyə sonra yenidən daxil olun.`
-              : 'Qrupa yazıldınız. E-poçt və şifrə ilə daxil ola bilərsiniz.',
+              : 'Hesabınız açıldı. E-poçt və şifrə ilə daxil ola bilərsiniz.',
           });
           return;
         }
@@ -225,7 +225,7 @@ export default function JoinStudent() {
           <p className="af-lead">
             {done.message
               || (openJoin
-                ? 'Qrupa yazıldınız. E-poçt və şifrə ilə daxil ola bilərsiniz.'
+                ? 'Hesabınız açıldı. E-poçt və şifrə ilə daxil ola bilərsiniz.'
                 : 'Müəllim «Yeni şagirdlər»də icazə verdikdən sonra e-poçt və şifrə ilə daxil ola bilərsiniz. Şifrəni yadda saxlayın.')}
           </p>
           <p className="af-hint">{done.email}</p>
@@ -248,9 +248,11 @@ export default function JoinStudent() {
           </p>
           {error ? <p className="af-error">{error}</p> : null}
           <form onSubmit={submit} noValidate>
-            <AuthRow label="Qrup" htmlFor="s-group">
-              <input id="s-group" value={preview.groupName} readOnly disabled />
-            </AuthRow>
+            {publicGroup ? null : (
+              <AuthRow label="Qrup" htmlFor="s-group">
+                <input id="s-group" value={preview.groupName} readOnly disabled />
+              </AuthRow>
+            )}
             <AuthRow label="Ad" htmlFor="s-first">
               <input id="s-first" name="firstName" required value={form.firstName} onChange={onChange} />
             </AuthRow>
@@ -305,7 +307,7 @@ export default function JoinStudent() {
               <input id="s-pass" type="password" name="password" required minLength={4} value={form.password} onChange={onChange} />
               <p className="af-hint">
                 {openJoin
-                  ? 'Şifrəni yadda saxlayın. Bu qrupda «Giriş ver» gözlənilmir.'
+                  ? 'Şifrəni yadda saxlayın.'
                   : 'Şifrəni yadda saxlayın. Göndərdikdən sonra yalnız bu müəllimin «Yeni şagirdlər» siyahısına düşəcəksiniz.'}
               </p>
             </AuthRow>

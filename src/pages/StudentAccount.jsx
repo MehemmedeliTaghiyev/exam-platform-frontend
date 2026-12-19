@@ -6,7 +6,7 @@ import PaymentCheckoutModal from '../components/PaymentCheckoutModal';
 import { AuthContext } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { LanguageSwitch, useLocale } from '../context/LocaleContext';
-import { findProfileConflict, fetchStudentHistory, updateStudentProfile } from '../lib/examApi';
+import { fetchGroupInvite, fetchOwnProfile, findProfileConflict, fetchStudentHistory, requestTeacherJoin, updateStudentProfile } from '../lib/examApi';
 import { errorMessage } from '../lib/utils';
 import { Button, Input } from '../components/ui';
 import { ACCOUNT_DELETE_PATH, PRIVACY_PATH } from '../lib/contact';
@@ -109,10 +109,26 @@ export default function StudentAccount() {
   const [profileMsg, setProfileMsg] = useState('');
   const [profileErr, setProfileErr] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
+  const [teacherCode, setTeacherCode] = useState('');
+  const [joinMsg, setJoinMsg] = useState('');
+  const [joinErr, setJoinErr] = useState('');
+  const [joinBusy, setJoinBusy] = useState(false);
+  const joinPending = String(user?.trialMessage || user?.TrialMessage || '').startsWith('JOINPENDING|');
 
   useEffect(() => {
     if (!user?.id) return;
     fetchStudentHistory(user.id).then(setHistory).catch(() => setHistory([]));
+    if (!user.practice) {
+      fetchOwnProfile().then((me) => {
+        if (!me) return;
+        patchUser({
+          teacherId: me.teacherId ?? me.TeacherId ?? user.teacherId,
+          groupId: me.groupId ?? me.GroupId ?? user.groupId,
+          groupName: me.groupName || me.GroupName || user.groupName,
+          trialMessage: me.trialMessage || me.TrialMessage || '',
+        });
+      }).catch(() => {});
+    }
     const refresh = () => setTickets(localDb.ticketsForStudent(user.id));
     refresh();
     window.addEventListener(TEACHER_TICKET_EVENT, refresh);
@@ -318,6 +334,57 @@ export default function StudentAccount() {
 
           <div className="space-y-3">
             <p className="px-1 text-[11px] font-extrabold uppercase tracking-[0.14em] text-[var(--muted)]">Məlumat</p>
+            <form
+              className="profile-tile space-y-3"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                if (joinBusy || joinPending) return;
+                setJoinBusy(true);
+                setJoinErr('');
+                setJoinMsg('');
+                const code = teacherCode.trim();
+                try {
+                  const preview = await fetchGroupInvite(code);
+                  if (!preview?.teacherId && !preview?.groupId) {
+                    setJoinErr('Müəllim kodu tapılmadı.');
+                    return;
+                  }
+                  const result = await requestTeacherJoin(code);
+                  const me = await fetchOwnProfile().catch(() => null);
+                  if (me) {
+                    patchUser({
+                      teacherId: me.teacherId ?? me.TeacherId ?? user.teacherId,
+                      groupId: me.groupId ?? me.GroupId ?? user.groupId,
+                      groupName: me.groupName || me.GroupName || user.groupName,
+                      trialMessage: me.trialMessage || me.TrialMessage || 'JOINPENDING|',
+                    });
+                  }
+                  setTeacherCode('');
+                  setJoinMsg(result?.message || 'İstək müəllimə göndərildi. Müəllim qəbul edəndən sonra imtahanlar açılacaq.');
+                } catch (err) {
+                  setJoinErr(errorMessage(err, 'İstək göndərilmədi. Müəllim kodunu yoxlayın.'));
+                } finally {
+                  setJoinBusy(false);
+                }
+              }}
+            >
+              <p className="font-extrabold">Müəllim kodu</p>
+              <p className="text-sm font-semibold text-[var(--muted)]">
+                {joinPending
+                  ? 'İstək müəllimin təsdiqini gözləyir.'
+                  : 'Müəllimin kodunu yazın. Müəllim qəbul edəndən sonra onun imtahanları siyahınıza düşür.'}
+              </p>
+              {joinPending ? null : (
+                <>
+                  <Input label="Kod" value={teacherCode} onChange={(e) => setTeacherCode(e.target.value)} placeholder="məs. g12" />
+                  <Button type="submit" disabled={joinBusy || !teacherCode.trim()} className="w-full min-[1024px]:w-auto">
+                    {joinBusy ? 'Göndərilir...' : 'İstək göndər'}
+                  </Button>
+                </>
+              )}
+              {joinErr ? <p className="text-sm font-bold text-[#fb7185]">{joinErr}</p> : null}
+              {joinMsg ? <p className="text-sm font-bold text-[#2ee07a]">{joinMsg}</p> : null}
+            </form>
             <form onSubmit={saveProfile} className="profile-tile space-y-3">
               <div className="grid gap-3 min-[1024px]:grid-cols-2">
                 <Input label="Ad" value={profile.firstName} onChange={(e) => setProfile({ ...profile, firstName: e.target.value })} required />

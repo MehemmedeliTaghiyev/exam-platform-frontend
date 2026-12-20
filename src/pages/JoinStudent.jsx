@@ -7,7 +7,7 @@ import { fetchGroupInvite, registerStudentInvite } from '../lib/examApi';
 import { errorMessage } from '../lib/utils';
 import { isPublicGroupCode, isPublicGroupName, PUBLIC_GROUP_CODE, PUBLIC_GROUP_NAME } from '../lib/publicGroup';
 import { groupNeedsApproval } from '../lib/groupApproval';
-import { buildStudentEmail, STUDENT_EMAIL_HINT, STUDENT_EMAIL_RE } from '../lib/studentEmail';
+import { isPhoneNumber } from '../lib/studentPhone';
 import { localDb } from '../lib/localDb';
 import { persistStudentGrade } from '../lib/gradeSyllabus';
 import { PREFERENCE_OPTIONS, gradeLabel } from '../lib/storageCatalog';
@@ -52,19 +52,16 @@ export default function JoinStudent() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState(null);
-  const [emailEdited, setEmailEdited] = useState(false);
   const [form, setForm] = useState({
     firstName: '',
     lastName: '',
     fatherName: '',
     phone: '',
-    email: '',
     password: '',
     grade: '11',
     dreamUniversity: '',
     dreamMajor: '',
   });
-  const suggestedEmail = buildStudentEmail(form.firstName, form.lastName, form.fatherName);
 
   useEffect(() => {
     let cancelled = false;
@@ -104,11 +101,8 @@ export default function JoinStudent() {
 
   const onChange = (e) => {
     const { name, value } = e.target;
-    if (name === 'email') setEmailEdited(value.trim() !== '' && value.trim().toLowerCase() !== suggestedEmail);
     setForm((f) => ({ ...f, [name]: value }));
   };
-
-  const email = (emailEdited ? form.email : suggestedEmail || form.email).trim().toLowerCase();
 
   const submit = async (e) => {
     e.preventDefault();
@@ -118,11 +112,8 @@ export default function JoinStudent() {
     if (!form.firstName.trim() || !form.lastName.trim() || !form.fatherName.trim()) {
       problems.push('Ad, soyad və ata adını yazın.');
     }
-    if (!/^\+?\d[\d\s()-]{6,}$/.test(form.phone.trim())) {
-      problems.push('Valideynin WhatsApp nömrəsini rəqəmlə yazın. Məsələn: 0501234567.');
-    }
-    if (!STUDENT_EMAIL_RE.test(email)) {
-      problems.push(`E-poçt ${STUDENT_EMAIL_HINT} olmalıdır. Ad, soyad və ata adı yazılanda ünvan özü yaranır. Adi Gmail qəbul olunmur.`);
+    if (!isPhoneNumber(form.phone)) {
+      problems.push('Nömrəni rəqəmlə yazın. Məsələn: 0501234567.');
     }
     if (String(form.password || '').length < 4) problems.push('Şifrə ən azı 4 simvol olmalıdır.');
     if (problems.length) {
@@ -138,7 +129,7 @@ export default function JoinStudent() {
           setSaving(false);
           return;
         }
-        localDb.saveDreamPending(email, {
+        localDb.saveDreamPending(form.phone.trim(), {
           universityId: uni?.id || '',
           university: uni?.name || '',
           major: form.dreamMajor.trim(),
@@ -151,12 +142,12 @@ export default function JoinStudent() {
         lastName: form.lastName.trim(),
         fatherName: form.fatherName.trim(),
         phone: form.phone.trim(),
-        email,
+        email: '',
         password: form.password,
         grade: form.grade,
         independent: openJoin,
       });
-      persistStudentGrade({ id: result?.id || result?.userId, email }, form.grade);
+      persistStudentGrade({ id: result?.id || result?.userId, phone: form.phone.trim() }, form.grade);
       if (openJoin) {
         try {
           const token = result?.token || result?.Token || result?.accessToken;
@@ -165,13 +156,14 @@ export default function JoinStudent() {
             signed = completeLogin({
               ...result,
               token,
-              email: result.email || result.Email || email,
+              email: result.email || result.Email || '',
+              phone: result.phone || result.Phone || form.phone.trim(),
               role: result.role || result.Role || 'Student',
             });
           } else {
-            signed = await login({ email, password: form.password });
+            signed = await login({ email: form.phone.trim(), password: form.password });
           }
-          const signedUser = signed || { id: result?.id, role: 'Student', email };
+          const signedUser = signed || { id: result?.id, role: 'Student', phone: form.phone.trim() };
           persistStudentGrade(signedUser, form.grade);
           subscribeToGroup(signedUser, subscriptionFromInvite({
             inviteCode,
@@ -185,17 +177,17 @@ export default function JoinStudent() {
           const apiMsg = err?.response?.data?.message;
           setDone({
             ...result,
-            email,
+            phone: form.phone.trim(),
             message: apiMsg
-              ? `Hesab yaradıldı (${email}). Bu qrupda müəllim icazəsi tələb olunmur. Giriş hələ açılmayıbsa bir neçə saniyə sonra yenidən daxil olun.`
-              : 'Hesabınız açıldı. E-poçt və şifrə ilə daxil ola bilərsiniz.',
+              ? `Hesab yaradıldı (${form.phone.trim()}). Bu qrupda müəllim icazəsi tələb olunmur. Giriş hələ açılmayıbsa bir neçə saniyə sonra yenidən daxil olun.`
+              : 'Hesabınız açıldı. Nömrə və şifrə ilə daxil ola bilərsiniz.',
           });
           return;
         }
       }
       setDone({
         ...result,
-        email,
+        phone: form.phone.trim(),
         message: 'Bu müəllimin qrupundasınız. «Yeni şagirdlər»də icazə verdikdən sonra daxil ola bilərsiniz.',
       });
     } catch (err) {
@@ -225,10 +217,10 @@ export default function JoinStudent() {
           <p className="af-lead">
             {done.message
               || (openJoin
-                ? 'Hesabınız açıldı. E-poçt və şifrə ilə daxil ola bilərsiniz.'
-                : 'Müəllim «Yeni şagirdlər»də icazə verdikdən sonra e-poçt və şifrə ilə daxil ola bilərsiniz. Şifrəni yadda saxlayın.')}
+                ? 'Hesabınız açıldı. Nömrə və şifrə ilə daxil ola bilərsiniz.'
+                : 'Müəllim «Yeni şagirdlər»də icazə verdikdən sonra nömrə və şifrə ilə daxil ola bilərsiniz. Şifrəni yadda saxlayın.')}
           </p>
-          <p className="af-hint">{done.email}</p>
+          <p className="af-hint">{done.phone}</p>
           <p className="af-quiet"><Link to="/login">Daxil olun</Link></p>
         </>
       ) : !preview ? (
@@ -241,7 +233,7 @@ export default function JoinStudent() {
           <h1>Qeydiyyat</h1>
           <p className="af-lead">
             {publicGroup
-              ? 'Şagird hesabı üçün aşağıdakı məlumatları yazın. E-poçt ad.soyad_ataadi@gmail.com olur.'
+              ? 'Şagird hesabı üçün nömrə və şifrə yazın. Universitet və ixtisas istəyə bağlıdır.'
               : openJoin
                 ? 'Şagird hesabı üçün aşağıdakı məlumatları yazın. Bu qrupda müəllimin icazəsi tələb olunmur.'
                 : 'Şagird hesabı üçün aşağıdakı məlumatları yazın. Yeni şagird yalnız bu müəllimin hesabına düşür.'}
@@ -262,38 +254,16 @@ export default function JoinStudent() {
             <AuthRow label="Ata adı" htmlFor="s-father">
               <input id="s-father" name="fatherName" required value={form.fatherName} onChange={onChange} />
             </AuthRow>
-            <AuthRow label="WhatsApp" htmlFor="s-phone">
-              <input id="s-phone" name="phone" required value={form.phone} onChange={onChange} placeholder="0501234567" />
-              <p className="af-hint">İmtahan bitəndə ətraflı nəticə bu nömrəyə açılır.</p>
+            <AuthRow label="Nömrə" htmlFor="s-phone">
+              <input id="s-phone" name="phone" required value={form.phone} onChange={onChange} placeholder="0501234567" inputMode="tel" autoComplete="tel" />
             </AuthRow>
-            <AuthRow label="E-poçt" htmlFor="s-email">
-              <input
-                id="s-email"
-                type="text"
-                inputMode="email"
-                autoComplete="off"
-                name="email"
-                required
-                value={emailEdited ? form.email : suggestedEmail || form.email}
-                onChange={onChange}
-                placeholder={STUDENT_EMAIL_HINT}
-              />
+            <AuthRow label="Şifrə" htmlFor="s-pass">
+              <input id="s-pass" type="password" name="password" required minLength={4} value={form.password} onChange={onChange} autoComplete="new-password" />
               <p className="af-hint">
-                {suggestedEmail
-                  ? `Giriş ünvanı: ${suggestedEmail}`
-                  : 'Ad, soyad və ata adı yazın. Ünvan belə yaranır: nigar.eliyeva_veli@gmail.com'}
+                {openJoin
+                  ? 'Şifrəni yadda saxlayın. Giriş nömrə və şifrə ilədir.'
+                  : 'Şifrəni yadda saxlayın. Göndərdikdən sonra yalnız bu müəllimin «Yeni şagirdlər» siyahısına düşəcəksiniz.'}
               </p>
-            </AuthRow>
-            <AuthRow label="Universitet" htmlFor="s-uni">
-              <select id="s-uni" name="dreamUniversity" value={form.dreamUniversity} onChange={onChange}>
-                <option value="">Seçin</option>
-                {AZERBAIJAN_UNIVERSITIES.map((row) => (
-                  <option key={row.id} value={row.id}>{row.name}</option>
-                ))}
-              </select>
-            </AuthRow>
-            <AuthRow label="İxtisas" htmlFor="s-major">
-              <input id="s-major" name="dreamMajor" value={form.dreamMajor} onChange={onChange} />
             </AuthRow>
             <AuthRow label="Sinif" htmlFor="s-grade">
               <select id="s-grade" name="grade" value={form.grade} onChange={onChange} required>
@@ -303,13 +273,16 @@ export default function JoinStudent() {
               </select>
               <p className="af-hint">10-cu sinif bankda ayrıca test yoxdur — 9 və 11-ci sinifdən eyni mövzular açılır.</p>
             </AuthRow>
-            <AuthRow label="Şifrə" htmlFor="s-pass">
-              <input id="s-pass" type="password" name="password" required minLength={4} value={form.password} onChange={onChange} />
-              <p className="af-hint">
-                {openJoin
-                  ? 'Şifrəni yadda saxlayın.'
-                  : 'Şifrəni yadda saxlayın. Göndərdikdən sonra yalnız bu müəllimin «Yeni şagirdlər» siyahısına düşəcəksiniz.'}
-              </p>
+            <AuthRow label="Universitet" htmlFor="s-uni">
+              <select id="s-uni" name="dreamUniversity" value={form.dreamUniversity} onChange={onChange}>
+                <option value="">İstəyə bağlı</option>
+                {AZERBAIJAN_UNIVERSITIES.map((row) => (
+                  <option key={row.id} value={row.id}>{row.name}</option>
+                ))}
+              </select>
+            </AuthRow>
+            <AuthRow label="İxtisas" htmlFor="s-major">
+              <input id="s-major" name="dreamMajor" value={form.dreamMajor} onChange={onChange} placeholder="İstəyə bağlı" />
             </AuthRow>
             <div className="af-actions">
               <button type="submit" className="af-btn" disabled={saving}>

@@ -14,13 +14,13 @@ export default function DreamUniversityCard({ user }) {
 
   useEffect(() => {
     if (!user?.id) return;
-    const next = claimDream(user.id, user.email) || localDb.getDream(user.id);
+    const next = claimDream(user.id, user.email, user.phone) || localDb.getDream(user.id);
     const uni = resolveUniversity(next);
     setDream(next);
     setUniversityId(uni?.id || '');
     setMajor(next?.major || '');
     if (next?.university && !uni) setEditing(true);
-  }, [user?.id, user?.email]);
+  }, [user?.id, user?.email, user?.phone]);
 
   const selected = AZERBAIJAN_UNIVERSITIES.find((row) => row.id === universityId) || resolveUniversity(dream);
   const display = {

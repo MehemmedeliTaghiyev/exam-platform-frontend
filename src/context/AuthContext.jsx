@@ -171,7 +171,10 @@ export const AuthProvider = ({ children }) => {
     clearPractice();
     const payload = {
       ...credentials,
-      email: String(credentials?.email || '').trim().toLowerCase(),
+      email: (() => {
+        const raw = String(credentials?.email || '').trim();
+        return raw.includes('@') ? raw.toLowerCase() : raw;
+      })(),
       password: credentials?.password ?? '',
     };
     let lastError;

@@ -1,9 +1,9 @@
 import { localDb } from './localDb';
 
-export function claimDream(studentId, email) {
+export function claimDream(studentId, email, phone) {
   const current = localDb.getDream(studentId);
   if (current?.university || current?.major || current?.image) return current;
-  const pending = localDb.takeDreamPending(email);
+  const pending = localDb.takeDreamPending(email) || localDb.takeDreamPending(phone);
   if (!pending) return current;
   return localDb.saveDream(studentId, pending);
 }

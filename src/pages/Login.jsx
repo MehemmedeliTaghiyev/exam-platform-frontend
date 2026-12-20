@@ -65,7 +65,7 @@ export default function Login() {
         else if (/admin təsdiq/i.test(apiMsg)) setError('Qeydiyyatdan sonra kabinet dərhal açılır. E-poçt və şifrəni yoxlayıb yenidən daxil olun.');
         else setError(apiMsg || 'Giriş hazırda bağlıdır. Məlumatları yoxlayıb yenidən cəhd edin.');
       } else {
-        setError(errorMessage(err, 'Giriş uğursuz oldu. E-poçt və ya şifrə yanlışdır.'));
+        setError(errorMessage(err, 'Giriş uğursuz oldu. Nömrə, e-poçt və ya şifrə yanlışdır.'));
       }
     } finally {
       setIsSubmitting(false);
@@ -76,11 +76,11 @@ export default function Login() {
     <AuthFrame>
       <h1>Daxil ol</h1>
       <p className="af-note">
-        Daxil olmaq üçün <a href="#login-email">e-poçt ünvanınızı</a> və <a href="#login-password">şifrənizi</a> yazın.
+        Daxil olmaq üçün <a href="#login-email">e-poçtunuzu və ya nömrənizi</a> və <a href="#login-password">şifrənizi</a> yazın.
       </p>
       {error ? <p className="af-error">{error}</p> : null}
       <form onSubmit={handleSubmit}>
-        <AuthRow label="E-poçt" htmlFor="login-email">
+        <AuthRow label="E-poçt və ya nömrə" htmlFor="login-email">
           <input
             id="login-email"
             type="text"

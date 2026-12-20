@@ -8,7 +8,9 @@ import { errorMessage } from '../lib/utils';
 import { publicJoinPath } from '../lib/publicGroup';
 import { wrapTrialMessage } from '../lib/driveLinks';
 import { createTeacherDriveFolder } from '../lib/teacherDrive';
-import { buildTeacherEmail, TEACHER_EMAIL_HINT, TEACHER_EMAIL_RE } from '../lib/studentEmail';
+import { isPhoneNumber } from '../lib/studentPhone';
+
+const TEACHER_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function TeacherForm() {
   const [formData, setFormData] = useState({
@@ -20,22 +22,17 @@ function TeacherForm() {
     email: '',
     password: '',
   });
-  const [emailEdited, setEmailEdited] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { register } = useContext(AuthContext);
   const navigate = useNavigate();
-  const suggestedEmail = buildTeacherEmail(formData.firstName, formData.lastName);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    if (name === 'email') {
-      setEmailEdited(value.trim() !== '' && value.trim().toLowerCase() !== suggestedEmail);
-    }
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const email = (emailEdited ? formData.email : suggestedEmail || formData.email).trim().toLowerCase();
+  const email = formData.email.trim().toLowerCase();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -44,8 +41,8 @@ function TeacherForm() {
     if (!formData.firstName.trim() || !formData.lastName.trim()) problems.push('Ad və soyadı yazın.');
     if (!formData.position.trim()) problems.push('Konum yazın. Məsələn: Bakı, Nəsimi.');
     if (!formData.teachingSubject.trim()) problems.push('Hansı fənn müəllimi olduğunuzu seçin.');
-    if (!/^\+?\d[\d\s()-]{6,}$/.test(formData.phone.trim())) problems.push('Əlaqə nömrəsini rəqəmlə yazın. Məsələn: 0501234567.');
-    if (!TEACHER_EMAIL_RE.test(email)) problems.push(`E-poçt ${TEACHER_EMAIL_HINT} olmalıdır. Ad və soyad yazılanda ünvan özü yaranır.`);
+    if (!isPhoneNumber(formData.phone)) problems.push('Nömrəni rəqəmlə yazın. Məsələn: 0501234567.');
+    if (!TEACHER_EMAIL_RE.test(email)) problems.push('E-poçt ünvanını yazın.');
     if (String(formData.password || '').length < 4) problems.push('Şifrə ən azı 4 simvol olmalıdır.');
     if (problems.length) {
       setError(problems.join('\n'));
@@ -120,6 +117,23 @@ function TeacherForm() {
         <AuthRow label="Soyad" htmlFor="t-last">
           <input id="t-last" name="lastName" value={formData.lastName} onChange={handleChange} required />
         </AuthRow>
+        <AuthRow label="Nömrə" htmlFor="t-phone">
+          <input id="t-phone" name="phone" value={formData.phone} onChange={handleChange} required placeholder="0501234567" inputMode="tel" autoComplete="tel" />
+        </AuthRow>
+        <AuthRow label="E-poçt" htmlFor="t-email">
+          <input
+            id="t-email"
+            type="text"
+            inputMode="email"
+            autoComplete="email"
+            name="email"
+            value={formData.email}
+            onChange={handleChange}
+            required
+            placeholder="ad@email.com"
+          />
+          <p className="af-hint">Öz e-poçtunuzu yazın.</p>
+        </AuthRow>
         <AuthRow label="Konum" htmlFor="t-pos">
           <input id="t-pos" name="position" value={formData.position} onChange={handleChange} required placeholder="Bakı, Nəsimi" />
         </AuthRow>
@@ -130,25 +144,6 @@ function TeacherForm() {
               <option key={subject} value={subject}>{subject}</option>
             ))}
           </select>
-        </AuthRow>
-        <AuthRow label="Əlaqə nömrəsi" htmlFor="t-phone">
-          <input id="t-phone" name="phone" value={formData.phone} onChange={handleChange} required placeholder="0501234567" />
-        </AuthRow>
-        <AuthRow label="E-poçt" htmlFor="t-email">
-          <input
-            id="t-email"
-            type="text"
-            inputMode="email"
-            autoComplete="off"
-            name="email"
-            value={emailEdited ? formData.email : suggestedEmail || formData.email}
-            onChange={handleChange}
-            required
-            placeholder={TEACHER_EMAIL_HINT}
-          />
-          <p className="af-hint">
-            {suggestedEmail ? `Giriş ünvanı: ${suggestedEmail}` : 'Ad və soyad yazın. Ünvan belə yaranır: aysel_eliyeva@gmail.com'}
-          </p>
         </AuthRow>
         <AuthRow label="Şifrə" htmlFor="t-pass">
           <input id="t-pass" type="password" name="password" value={formData.password} onChange={handleChange} required minLength={4} />

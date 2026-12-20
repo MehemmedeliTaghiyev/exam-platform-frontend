@@ -14,6 +14,7 @@ import { getStudentPhoto, saveStudentPhoto } from '../lib/studentPhoto';
 import { readDreamImage } from '../lib/dreamUniversity';
 import { examSubject } from '../lib/publicExams';
 import { localDb } from '../lib/localDb';
+import { isPhoneAccountEmail, isPhoneNumber } from '../lib/studentPhone';
 import { TEACHER_TICKET_EVENT } from '../lib/teacherReveal';
 import { useStudentWallet, WALLET_PACKS } from '../lib/studentWallet';
 import { formatManat } from '../lib/teacherAccess';
@@ -92,7 +93,8 @@ export default function StudentAccount() {
     firstName: user?.firstName || String(user?.fullName || '').trim().split(/\s+/)[0] || '',
     lastName: user?.lastName || String(user?.fullName || '').trim().split(/\s+/).slice(1).join(' ') || '',
     fatherName: user?.fatherName || '',
-    email: user?.email || '',
+    email: isPhoneAccountEmail(user?.email) ? '' : (user?.email || ''),
+    phone: user?.phone || '',
   }));
   const [profileMsg, setProfileMsg] = useState('');
   const [profileErr, setProfileErr] = useState('');
@@ -159,9 +161,10 @@ export default function StudentAccount() {
     const lastName = String(profile.lastName || '').trim();
     const fatherName = String(profile.fatherName || '').trim();
     const email = String(profile.email || '').trim();
+    const phone = String(profile.phone || '').trim();
     const fullName = [firstName, lastName, fatherName].filter(Boolean).join(' ');
-    if (!firstName || !email) {
-      setProfileErr('Ad və e-poçt boş ola bilməz.');
+    if (!firstName || !isPhoneNumber(phone)) {
+      setProfileErr('Ad və nömrə boş ola bilməz.');
       setProfileMsg('');
       return;
     }
@@ -169,8 +172,8 @@ export default function StudentAccount() {
     setProfileErr('');
     setProfileMsg('');
     try {
-      const clash = await findProfileConflict({ userId: user.id, fullName, email });
-      if (clash.emailTaken) {
+      const clash = await findProfileConflict({ userId: user.id, fullName, email: email || user.email });
+      if (email && clash.emailTaken) {
         setProfileErr('Bu e-poçt artıq istifadə olunur.');
         return;
       }
@@ -178,13 +181,20 @@ export default function StudentAccount() {
         setProfileErr('Bu ad artıq qeydiyyatdadır.');
         return;
       }
-      const saved = await updateStudentProfile(user.id, { firstName, lastName, fatherName, email }).catch(() => null);
+      const saved = await updateStudentProfile(user.id, {
+        firstName,
+        lastName,
+        fatherName,
+        phone,
+        ...(email ? { email } : {}),
+      }).catch(() => null);
       patchUser?.({
         ...(saved || {}),
         firstName,
         lastName,
         fatherName,
-        email,
+        phone,
+        email: email || user.email,
         fullName: saved?.fullName || fullName,
       });
       setProfileMsg('Məlumatlar yadda saxlanıldı.');
@@ -410,9 +420,15 @@ export default function StudentAccount() {
               <input value={profile.fatherName} onChange={(e) => setProfile({ ...profile, fatherName: e.target.value })} />
             </label>
             <label className="cb-field">
-              <span>E-poçt</span>
-              <input type="email" value={profile.email} onChange={(e) => setProfile({ ...profile, email: e.target.value })} required />
+              <span>Nömrə</span>
+              <input value={profile.phone} onChange={(e) => setProfile({ ...profile, phone: e.target.value })} required inputMode="tel" />
             </label>
+            {profile.email ? (
+              <label className="cb-field">
+                <span>E-poçt</span>
+                <input type="email" value={profile.email} onChange={(e) => setProfile({ ...profile, email: e.target.value })} />
+              </label>
+            ) : null}
             {profileErr ? <p className="cb-error">{profileErr}</p> : null}
             {profileMsg ? <p className="cb-msg">{profileMsg}</p> : null}
             <button type="submit" className="cb-save" disabled={savingProfile}>

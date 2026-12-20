@@ -42,7 +42,6 @@ import { LIVE_WEEKLY_EXAM_ID, WEEKLY_SMOKE_EXAM_ID } from '../lib/weeklyMath';
 import { resolveStudentGrade } from '../lib/gradeSyllabus';
 import LatexText from '../components/LatexText';
 import { Check, ChevronDown, Flame, X } from 'lucide-react';
-import LatexText from '../components/LatexText';
 
 function untilMonthEnd(now = new Date()) {
   const end = new Date(now.getFullYear(), now.getMonth() + 1, 1);

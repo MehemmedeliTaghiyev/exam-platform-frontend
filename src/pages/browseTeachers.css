@@ -17,7 +17,7 @@
 }
 
 .tf-pg h1 {
-  margin: 0 0 8px;
+  margin: 0 0 28px;
   font-size: clamp(40px, 6vw, 64px);
   font-weight: 800;
   letter-spacing: -0.04em;
@@ -29,38 +29,6 @@
   color: #5b5b5b;
   font-size: 19px;
 }
-
-.tf-note {
-  display: grid;
-  gap: 12px;
-  margin-bottom: 20px;
-  padding: 20px 24px;
-  border-radius: 22px;
-  background: #f4f4f4;
-}
-
-.tf-note p {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin: 0;
-  font-size: 17px;
-  font-weight: 500;
-}
-
-.tf-note .ic {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: #fff;
-  color: #111;
-}
-
-.tf-note .ic.g { color: #1f8a4c; }
-.tf-note .ic svg { width: 19px; height: 19px; }
 
 .tf-flt { display: grid; gap: 12px; margin-bottom: 26px; }
 

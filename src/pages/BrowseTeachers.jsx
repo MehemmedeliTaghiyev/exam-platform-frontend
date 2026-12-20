@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Lock, MapPin, Search, Unlock } from 'lucide-react';
+import { ArrowLeft, ArrowRight, MapPin, Search } from 'lucide-react';
 import AppShell from '../components/AppShell';
 import Header from '../components/home/Header';
 import ExamCard from '../components/ExamCard';
@@ -182,18 +182,6 @@ export default function BrowseTeachers({ embedded = false }) {
   const list = (
     <div className="tf-pg">
       <h1>Müəllim tap</h1>
-      <p className="tf-lead">Müəllimləri bölgə və fənnə görə süzün.</p>
-
-      <section className="tf-note" aria-label="Qiymət məlumatı">
-        <p>
-          <span className="ic g"><Unlock size={19} /></span>
-          Açıq imtahanlar pulsuzdur.
-        </p>
-        <p>
-          <span className="ic"><Lock size={19} /></span>
-          Özəl imtahanlar yalnız o müəllimin şagirdləri üçündür — tələbə ödəniş etmir.
-        </p>
-      </section>
 
       <form className="tf-flt" onSubmit={applySearch} role="search">
         <label className="tf-srch">

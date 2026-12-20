@@ -73,6 +73,7 @@ export function filterSortTeachers(teachers, {
     let cmp = 0;
     if (sortBy === 'weekly') cmp = a.weeklyExamCount - b.weeklyExamCount;
     else if (sortBy === 'avg') cmp = a.avgScore - b.avgScore;
+    else if (sortBy === 'open') cmp = (a.publicExamCount || 0) - (b.publicExamCount || 0);
     else if (sortBy === 'region') cmp = String(a.position || '').localeCompare(String(b.position || ''), 'az');
     else if (sortBy === 'subject') cmp = String((a.subjects || [])[0] || '').localeCompare(String((b.subjects || [])[0] || ''), 'az');
     else if (sortBy === 'name') cmp = String(a.fullName || '').localeCompare(String(b.fullName || ''), 'az');

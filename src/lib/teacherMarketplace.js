@@ -45,6 +45,7 @@ export function decorateTeacher(teacher, exams = [], submissions = []) {
     weeklyExamCount,
     avgScore,
     examCount: exams.length,
+    publicExamCount: exams.filter((exam) => examVisibility(exam) === 'public').length,
     hasPublic: exams.some((exam) => examVisibility(exam) === 'public'),
     hasPrivate: exams.some((exam) => examVisibility(exam) === 'private'),
   };

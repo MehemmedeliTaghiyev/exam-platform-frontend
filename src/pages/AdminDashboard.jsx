@@ -1,5 +1,6 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
-import { BookOpen, GraduationCap, Megaphone, Trophy, Upload, UserCheck, Users } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { BookOpen, GraduationCap, LayoutGrid, Megaphone, Trophy, Upload, UserCheck, Users } from 'lucide-react';
 import AppShell from '../components/AppShell';
 import { Skeleton } from '../components/ui';
 import { fetchGroupsForTeacher } from '../lib/examApi';
@@ -232,6 +233,18 @@ export default function AdminDashboard() {
             <span className="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full bg-white/10 text-[10px]">i</span>
             Aktiv tələbə: silinməyib və girişi açıqdır.
           </p>
+
+          <section className="rounded-[28px] bg-[#171a22] p-4 ring-1 ring-white/[0.06]">
+            <div className="flex items-end justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-black">Sual kartları</h3>
+                <p className="mt-0.5 text-sm font-semibold text-white/40">Bankdakı sualların şərt, cavab və fiqurunu kart kimi yoxlayın. Təsdiqlənənlər keçilir.</p>
+              </div>
+              <Link to="/admin/bank" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#7c6aff] px-5 text-sm font-extrabold text-white no-underline">
+                <LayoutGrid size={18} /> Aç
+              </Link>
+            </div>
+          </section>
 
           <section className="rounded-[28px] bg-[#171a22] p-4 ring-1 ring-white/[0.06]">
             <div className="flex items-end justify-between gap-3">

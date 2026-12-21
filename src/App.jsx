@@ -19,6 +19,7 @@ import AdminDashboard from './pages/AdminDashboard';
 import AdminUsers from './pages/AdminUsers';
 import AdminTeachers from './pages/AdminTeachers';
 import AdminExamDetail from './pages/AdminExamDetail';
+import AdminBankCards from './pages/AdminBankCards';
 import TeacherUsers from './pages/TeacherUsers';
 import JoinStudent from './pages/JoinStudent';
 import NewStudents from './pages/NewStudents';
@@ -107,6 +108,14 @@ function App() {
         element={
           <ProtectedRoute allowedRoles={['Admin']}>
             <AdminUsers />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/bank"
+        element={
+          <ProtectedRoute allowedRoles={['Admin']}>
+            <AdminBankCards />
           </ProtectedRoute>
         }
       />

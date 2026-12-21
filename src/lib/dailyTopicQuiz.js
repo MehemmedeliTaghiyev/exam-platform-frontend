@@ -13,6 +13,7 @@ import {
   topicQuizDifficultyLabel,
 } from './topicQuizDifficulty.js';
 import { examIdOf, isHiddenWeeklyExam } from './weeklyMath.js';
+import { examBlobMatchesTopic } from './bankTopics.js';
 
 function stamp(value) {
   const date = value instanceof Date ? value : new Date(value);
@@ -57,9 +58,7 @@ export function examSortNewest(a, b) {
 }
 
 export function examMatchesTopicTitle(exam, topicTitle) {
-  const title = normalize(topicTitle);
-  if (!title) return false;
-  return examBlob(exam).includes(title);
+  return examBlobMatchesTopic(examBlob(exam), topicTitle);
 }
 
 export function examsMatchingTopic(exams, topicTitle) {

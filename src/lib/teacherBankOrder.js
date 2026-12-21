@@ -9,6 +9,12 @@ import { durationMinutesForQuestionCount } from './examDuration';
 import { MATH_CALENDAR } from './mathCalendar';
 import { GRADE_10_TOPICS, fromBankGradeFields } from './gradeSyllabus';
 import {
+  foldTopic,
+  fromBankTopicAttempts,
+  parseTopicList,
+  resolveBankTopics,
+} from './bankTopics';
+import {
   nextTopicQuizDifficulty,
   topicQuizBankQuota,
   topicQuizDifficultyLabel,
@@ -88,7 +94,7 @@ export function teacherOrderedPacks(userId) {
 /** Son Anbar kağızlarından eyni mövzu üçün istifadə olunmuş Qnum-lar (təkrar olmasın). */
 export function recentPackQnums(userId, topics = [], { limitPacks = 12, limitQnums = 300 } = {}) {
   const want = new Set(
-    (Array.isArray(topics) ? topics : parseTopicList(topics))
+    resolveBankTopics(topics)
       .map((t) => foldTopic(t))
       .filter(Boolean),
   );
@@ -96,10 +102,9 @@ export function recentPackQnums(userId, topics = [], { limitPacks = 12, limitQnu
   const seen = new Set();
   const packs = readPacks(userId).slice(0, limitPacks);
   for (const pack of packs) {
-    const packTopics = (pack?.topics || []).map((t) => foldTopic(t));
+    const packTopics = resolveBankTopics(pack?.topics || []).map((t) => foldTopic(t));
     const sameTopic = !want.size
-      || packTopics.some((t) => want.has(t))
-      || [...want].some((w) => packTopics.some((t) => t.includes(w) || w.includes(t)));
+      || packTopics.some((t) => want.has(t));
     if (!sameTopic) continue;
     (pack?.copiedQnums || []).forEach((q) => {
       const key = String(q || '').trim();
@@ -112,28 +117,7 @@ export function recentPackQnums(userId, topics = [], { limitPacks = 12, limitQnu
   return out.slice(0, limitQnums);
 }
 
-export function parseTopicList(raw) {
-  return String(raw || '')
-    .split(/[;,\n]+/)
-    .map((t) => t.trim())
-    .filter(Boolean);
-}
-
-function foldTopic(s) {
-  return String(s || '')
-    .toLocaleLowerCase('az')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/ə/g, 'e')
-    .replace(/ı/g, 'i')
-    .replace(/ö/g, 'o')
-    .replace(/ü/g, 'u')
-    .replace(/ğ/g, 'g')
-    .replace(/ç/g, 'c')
-    .replace(/ş/g, 's')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+export { parseTopicList, resolveBankTopics, fromBankTopicAttempts } from './bankTopics';
 
 export function calendarTopicSuggestions(grade) {
   const seen = new Set();
@@ -155,17 +139,6 @@ export function calendarTopicSuggestions(grade) {
   return rows;
 }
 
-/** Bank MainTopic dəqiq uyğunluq istəyir — kalendardakı yazılışa sal. */
-export function resolveBankTopics(raw) {
-  const catalog = calendarTopicSuggestions();
-  return parseTopicList(raw).map((topic) => {
-    const exact = catalog.find((c) => c === topic);
-    if (exact) return exact;
-    const folded = foldTopic(topic);
-    const hit = catalog.find((c) => foldTopic(c) === folded);
-    return hit || topic;
-  });
-}
 
 /**
  * Bank CSV-də Audience çox vaxt boşdur.
@@ -224,24 +197,6 @@ async function copyFromBankOnce(examId, quota, count) {
     }
   }
   return last;
-}
-
-/** Uzun mövzu adını bank soft-match üçün hissələrə böl. */
-function topicSearchList(topics) {
-  const out = [];
-  const seen = new Set();
-  (topics || []).forEach((topic) => {
-    const full = String(topic || '').trim();
-    if (!full) return;
-    const parts = [full, ...full.split(/[.;·|/]+/).map((p) => p.trim()).filter((p) => p.length >= 4)];
-    parts.forEach((p) => {
-      const key = p.toLocaleLowerCase('az');
-      if (seen.has(key)) return;
-      seen.add(key);
-      out.push(p);
-    });
-  });
-  return out;
 }
 
 /**
@@ -306,7 +261,6 @@ async function copyOnePaperFromBank(examId, baseMeta, kind, sınaqLevel) {
   const qMix = questionMixForPaper(kind, sınaqLevel);
   const needed = mixTotal(qMix) || questionsPerPaper(kind);
   const topics = baseMeta.topics;
-  const topicParts = topicSearchList(topics);
   const language = baseMeta.language || 'az';
   const grade = baseMeta.grade || undefined;
   const gradeFields = grade ? fromBankGradeFields(grade) : {};
@@ -316,11 +270,7 @@ async function copyOnePaperFromBank(examId, baseMeta, kind, sınaqLevel) {
   const preferFiguresFirst = false;
   const figureOrder = [true];
 
-  const topicAttempts = [
-    topics,
-    topicParts.length ? topicParts : undefined,
-    undefined, // mövzu filtri yox — kağızı 25/30-a çatdır
-  ];
+  const topicAttempts = fromBankTopicAttempts(topics);
 
   let best = { added: 0, copiedQnums: [], warnings: [] };
   let fallback = false;
@@ -375,9 +325,9 @@ async function copyOnePaperFromBank(examId, baseMeta, kind, sınaqLevel) {
         if (added >= needed) {
           return {
             bank,
-            difficultyUsed: topicSet ? bandLabel : `${bandLabel}+geniş`,
+            difficultyUsed: bandLabel,
             questionMix: qMix,
-            fallback: Boolean(fallback || !topicSet),
+            fallback: Boolean(fallback),
             needed,
             allowFigures: !excludeFigures,
           };
@@ -388,9 +338,9 @@ async function copyOnePaperFromBank(examId, baseMeta, kind, sınaqLevel) {
 
   return {
     bank: best || { added: 0, copiedQnums: [], warnings: [] },
-    difficultyUsed: `${bandLabel}+geniş`,
+    difficultyUsed: bandLabel,
     questionMix: qMix,
-    fallback: true,
+    fallback: Boolean(best?.added > 0),
     needed,
     allowFigures,
   };

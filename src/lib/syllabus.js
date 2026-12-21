@@ -5,6 +5,7 @@ import { studentResultsReady } from './utils.js';
 import { MATH_CALENDAR, allCalendarTopics, calendarTopicId } from './mathCalendar.js';
 import { examPulseAudience, isStudentWeeklyExam } from './weeklyMath.js';
 import { allowedTopicsForGrade, normalizeGrade } from './gradeSyllabus.js';
+import { examBlobMatchesTopic } from './bankTopics.js';
 import { isPublicGroupCode, isPublicGroupName } from './publicGroup.js';
 
 const MIXED_MARK = '[[MIXED]]';
@@ -181,7 +182,7 @@ function examMatchesSyllabusTopic(exam, topic) {
   if (topic.subject !== OPEN_SYLLABUS_SUBJECT) return false;
   const blob = examBlob(exam);
   return Object.entries(MATH_CHAPTER_SECTION).some(([chapter, section]) => (
-    section === topic.title && blob.includes(normalize(chapter))
+    section === topic.title && examBlobMatchesTopic(blob, chapter)
   ));
 }
 
@@ -221,7 +222,7 @@ export function examSyllabusTopics(exam, grade = MATH_CALENDAR.grade) {
   const subject = String(exam?.subjectName || exam?.subject || exam?.SubjectName || '').trim();
   const blob = examBlob(exam);
   if (!subject || subject === OPEN_SYLLABUS_SUBJECT) {
-    const calendarHits = mathCalendarTopicPool(grade).filter((topic) => blob.includes(normalize(topic.title)));
+    const calendarHits = mathCalendarTopicPool(grade).filter((topic) => examBlobMatchesTopic(blob, topic.title));
     if (calendarHits.length) return calendarHits;
   }
   const pool = subject && SYLLABUS_BY_SUBJECT[subject]

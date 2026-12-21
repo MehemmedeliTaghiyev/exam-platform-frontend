@@ -1,6 +1,7 @@
 import { latestCoveredTopicForDay, tbilisiYmd } from './mathCalendar.js';
 import {
   coveredTopicsThrough,
+  examMatchesTopicTitle,
   reviewTopicForDay,
   todaysTopicQuiz,
 } from './dailyTopicQuiz.js';
@@ -317,18 +318,8 @@ export async function ensureDailyTopicPaperAsync(user, role = 'primary', ymd = t
     return { ...meta, ...stored };
   }
 
-  const matched = todaysTopicQuiz(
-    (exams || []).filter((exam) => {
-      const blob = `${exam?.title || ''} ${exam?.description || ''}`.toLocaleLowerCase('az');
-      return blob.includes(String(meta.topic).toLocaleLowerCase('az'));
-    }),
-    meta.ymd,
-  );
-  // Force match on this topic's papers even for review role
-  const topicExams = (exams || []).filter((exam) => {
-    const blob = `${exam?.title || ''} ${exam?.description || ''}`.toLocaleLowerCase('az');
-    return blob.includes(String(meta.topic).toLocaleLowerCase('az'));
-  });
+  const topicExams = (exams || []).filter((exam) => examMatchesTopicTitle(exam, meta.topic));
+  const matched = todaysTopicQuiz(topicExams, meta.ymd);
 
   let pool = [];
   if (matched.exam && role === 'primary') {

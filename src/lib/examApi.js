@@ -16,7 +16,7 @@ import { examKindOf, isLiveWeeklyExamId, isStudentWeeklyExam } from './weeklyMat
 import { parseQuestionImage, stripQuestionImage } from './questionImage';
 import { pointsForDifficulty } from './questionDifficulty';
 import { gradeExam, questionsHaveAnswerKeys } from './gradeExam';
-import { publicWebOrigin } from './runtime';
+import { apiBase, publicWebOrigin } from './runtime';
 import {
   isPractice,
   practiceRole,
@@ -2151,7 +2151,7 @@ function countUsers(data) {
 }
 
 export async function fetchCommunityCounts() {
-  const root = String(import.meta.env.VITE_API_URL || 'https://api.exampulse.az/api').replace(/\/$/, '');
+  const root = String(apiBase()).replace(/\/$/, '');
   const load = (role) => axios.get(`${root}/Users`, {
     params: { role, includeDeleted: false },
     timeout: 8000,

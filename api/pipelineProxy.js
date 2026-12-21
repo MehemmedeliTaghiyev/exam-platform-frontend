@@ -19,7 +19,10 @@ function readPath(req) {
 function allowed(path) {
   const clean = path.split('?')[0];
   return (
-    clean === '/order'
+    clean === '/'
+    || clean === '/health'
+    || clean === '/catalog'
+    || clean === '/order'
     || clean === '/weekly'
     || clean === '/archive'
     || clean === '/weeks'

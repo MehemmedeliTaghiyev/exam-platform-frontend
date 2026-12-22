@@ -156,6 +156,55 @@ export async function fetchBankCards(topic, { skipApproved = true } = {}) {
   return unwrapList(res.data).map(normalizeCard).filter(Boolean);
 }
 
+export async function createBankCard(payload) {
+  if (isPractice()) {
+    const list = readPractice();
+    const maxId = list.reduce((max, row) => Math.max(max, Number(row.id) || 0), 9000);
+    const next = {
+      id: maxId + 1,
+      qnum: `P${String(maxId + 1).slice(-4)}`,
+      mainTopic: payload.mainTopic || 'Mövzu yoxdur',
+      text: payload.text || '',
+      inputKind: payload.inputKind || 'Choice',
+      type: payload.inputKind === 'Text' ? 'OpenEnded' : 'SingleChoice',
+      difficultyLevel: payload.difficultyLevel || 'orta',
+      grade: payload.grade || '9',
+      figureUrl: '',
+      approved: false,
+      correctText: payload.correctText || '',
+      options: Array.isArray(payload.options)
+        ? payload.options.map((opt, index) => ({
+          id: index + 1,
+          text: opt.text || '',
+          isCorrect: Boolean(opt.isCorrect),
+        }))
+        : [],
+    };
+    list.push(next);
+    savePractice(list);
+    return next;
+  }
+  const body = {
+    mainTopic: payload.mainTopic,
+    text: payload.text,
+    inputKind: payload.inputKind,
+    correctText: payload.correctText,
+    difficultyLevel: payload.difficultyLevel,
+    grade: payload.grade,
+    options: Array.isArray(payload.options)
+      ? payload.options.map((opt) => ({
+        text: opt.text || opt.Text || '',
+        isCorrect: Boolean(opt.isCorrect ?? opt.IsCorrect),
+      }))
+      : payload.options,
+  };
+  Object.keys(body).forEach((key) => {
+    if (body[key] === undefined) delete body[key];
+  });
+  const res = await API.post('/question-bank/cards', body, FAST);
+  return normalizeCard(unwrapItem(res.data) || res.data);
+}
+
 export async function saveBankCard(id, payload) {
   if (isPractice()) {
     const list = readPractice();

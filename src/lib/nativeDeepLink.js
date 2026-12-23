@@ -6,6 +6,7 @@ const APP_PATHS = [
   '/student/account',
   '/teacher',
   '/admin',
+  '/admin/bank',
   '/login',
   '/forgot-password',
   '/register',

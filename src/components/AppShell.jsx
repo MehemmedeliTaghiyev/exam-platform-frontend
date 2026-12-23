@@ -9,6 +9,7 @@ import {
   LogOut,
   KeyRound,
   Mail,
+  LayoutGrid,
   Sparkles,
   UserPlus,
   MapPin,
@@ -60,6 +61,7 @@ const navByRole = {
   ],
   Admin: [
     { to: '/admin', labelKey: 'nav.home', icon: Home, end: true },
+    { to: '/admin/bank', labelKey: 'nav.bankCards', icon: LayoutGrid },
     { to: '/admin/teachers', labelKey: 'nav.teacherReg', icon: Mail },
     { to: '/admin/users', labelKey: 'nav.accounts', icon: KeyRound },
     { to: '/teacher', labelKey: 'nav.exams', icon: BookOpen, end: true, activeWhen: isAdminExamNav },
@@ -88,6 +90,7 @@ const teacherMobileNav = [
 
 const adminMobileNav = [
   { to: '/admin', labelKey: 'nav.home', icon: Home, end: true },
+  { to: '/admin/bank', labelKey: 'nav.bankCards', icon: LayoutGrid },
   { to: '/admin/teachers', labelKey: 'nav.teacher', icon: Mail },
   { to: '/teacher', labelKey: 'nav.exam', icon: BookOpen, end: true, activeWhen: isAdminExamNav },
   { to: '/teacher/storage', labelKey: 'nav.storage', icon: Archive },
@@ -142,7 +145,7 @@ export default function AppShell({ title, children, mainClassName = '', action =
   }, [user, role, onLeaveExam]);
   const links = (navByRole[role] || navByRole.Student).filter((item) => {
     if (user?.practice) {
-      return item.to === '/teacher' || item.to === '/teacher/storage' || item.to === '/teacher/weak' || item.to === '/teacher/cabinet' || item.to === '/teacher/new-students' || item.to === '/admin' || item.to === '/admin/teachers' || item.to === '/admin/users' || item.to === '/admin/exams' || item.to === '/student' || item.to === '/student/syllabus' || item.to === '/student/public' || item.to === '/student/teachers' || item.to === '/student/republic' || item.to === '/student/account' || item.to === '/student/wallet' || item.to === '/student/weekend' || item.to === '/teacher/ai';
+      return item.to === '/teacher' || item.to === '/teacher/storage' || item.to === '/teacher/weak' || item.to === '/teacher/cabinet' || item.to === '/teacher/new-students' || item.to === '/admin' || item.to === '/admin/bank' || item.to === '/admin/teachers' || item.to === '/admin/users' || item.to === '/admin/exams' || item.to === '/student' || item.to === '/student/syllabus' || item.to === '/student/public' || item.to === '/student/teachers' || item.to === '/student/republic' || item.to === '/student/account' || item.to === '/student/wallet' || item.to === '/student/weekend' || item.to === '/teacher/ai';
     }
     return true;
   });

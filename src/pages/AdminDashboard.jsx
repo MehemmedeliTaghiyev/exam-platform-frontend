@@ -238,7 +238,7 @@ export default function AdminDashboard() {
             <div className="flex items-end justify-between gap-3">
               <div>
                 <h3 className="text-lg font-black">Sual kartları</h3>
-                <p className="mt-0.5 text-sm font-semibold text-white/40">Bankdakı sualların şərt, cavab və fiqurunu kart kimi yoxlayın. Təsdiqlənənlər keçilir.</p>
+                <p className="mt-0.5 text-sm font-semibold text-white/40">Bankdakı sualların şərt, cavab və fiqurunu kart kimi yoxlayın. Yeni kart da əlavə edə bilərsiniz. Təsdiqlənənlər keçilir.</p>
               </div>
               <Link to="/admin/bank" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#7c6aff] px-5 text-sm font-extrabold text-white no-underline">
                 <LayoutGrid size={18} /> Aç

@@ -20,8 +20,20 @@
 .abc-field {
   display: grid;
   gap: 6px;
-  min-width: min(100%, 320px);
-  flex: 1;
+  min-width: min(100%, 240px);
+  flex: 1 1 260px;
+}
+
+.abc-toolbar > .abc-field:first-of-type {
+  flex: 1 1 280px;
+  max-width: 420px;
+}
+
+.abc-toolbar .ecs-btn,
+.abc-toolbar .abc-btn,
+.abc-new-card {
+  flex: 0 0 auto;
+  min-height: 52px;
 }
 
 .abc-field span,

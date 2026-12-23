@@ -343,18 +343,18 @@ export default function AdminBankCards() {
             )) : <option value="">Mövzu yoxdur</option>}
           </select>
         </label>
-        <label className="abc-check">
-          <input type="checkbox" checked={skipApproved} onChange={(e) => setSkipApproved(e.target.checked)} disabled={composing} />
-          Təsdiqlənənlər keçilsin
-        </label>
         <button
           type="button"
-          className="abc-btn abc-btn-dark"
+          className="abc-btn abc-btn-dark abc-new-card"
           disabled={Boolean(busy) || composing}
           onClick={startCompose}
         >
           <Plus size={16} /> Yeni kart
         </button>
+        <label className="abc-check">
+          <input type="checkbox" checked={skipApproved} onChange={(e) => setSkipApproved(e.target.checked)} disabled={composing} />
+          Təsdiqlənənlər keçilsin
+        </label>
       </div>
 
       <div className="abc-meta">
